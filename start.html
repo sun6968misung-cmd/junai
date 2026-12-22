@@ -70,7 +70,8 @@
               text-align: left; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
   .cal .day.out { background: rgba(255,255,255,.2); }
   .cal .day > b { font-size: 13px; font-weight: 600; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; }
-  .cal .day.sun > b { color: var(--red); } .cal .day.sat > b { color: var(--blue); }
+  .cal .day.sun > b { color: var(--red); } .cal .day.sat > b { color: var(--blue); } .cal .day.hol > b { color: var(--red); }
+  .ev.hol { background: #ffe1df; color: #b3261e; } body.dark .ev.hol { background: rgba(255,90,80,.2); color: #ffb4ab; }
   .cal .day.today > b { background: var(--blue); color: #fff; }
   .cal .day.sel { border-color: var(--blue); background: #fff; }
   .ev { font-size: 11.5px; line-height: 1.35; border-radius: 5px; padding: 1px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--soft); color: #1c4f96; }
@@ -371,6 +372,19 @@ function applyTheme() {
   $('#swCard').replaceChildren(...Object.entries(CARDS).map(([k, n]) => el('button', { type: 'button', className: k === t.card ? 'on' : '', textContent: n, onclick: () => pick('card', k) })));
 }
 
+// 공휴일·대체공휴일·선거일: holidays.hyunbin.page (공공데이터포털 특일 정보를 옮긴 JSON), 해마다 받아 기기에 하루 보관
+const HOL = JSON.parse(localStorage.getItem('start-hol') || '{}'), holBusy = {};
+function holidays(y) {
+  const h = HOL[y];
+  if ((!h || Date.now() - h.at > 864e5) && !holBusy[y]) {
+    holBusy[y] = 1;  // 실패해도 이번에 다시 안 받음 (새로고침하면 다시 시도)
+    fetch(`https://holidays.hyunbin.page/${y}.json`).then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => { HOL[y] = { at: Date.now(), days: d }; localStorage.setItem('start-hol', JSON.stringify(HOL)); render(); }).catch(() => {});
+  }
+  return h ? h.days : {};
+}
+const holName = s => (holidays(+s.slice(0, 4))[s] || []).join(', ');
+
 function render() {
   applyTheme();
   const now = new Date();
@@ -420,6 +434,7 @@ function render() {
   $('#month').textContent = `${y}년 ${m + 1}월`;
   const byDay = {};
   const put = (d, x) => (byDay[d] ||= []).push(x);
+  Object.entries(holidays(y)).forEach(([d, ns]) => ns.forEach(n => put(d, ['ev hol', n.replace(/^대체공휴일\(.*\)$/, '대체공휴일')])));
   [...data.events].sort((a, b) => (a.tm || '').localeCompare(b.tm || '')).forEach(e => put(e.d, ['ev', (e.tm ? e.tm + ' ' : '') + e.t]));
   data.todos.filter(t => !t.d && t.due).forEach(t => put(t.due, ['ev td', '☐ ' + t.t]));
   const cells = [...WD].map(w => el('div', { className: 'wd', textContent: w }));
@@ -427,7 +442,7 @@ function render() {
   const last = new Date(y, m + 1, 0).getDate();
   for (let d = 1; d <= last; d++) {
     const s = `${y}-${pad(m + 1)}-${pad(d)}`, wd = new Date(y, m, d).getDay(), items = byDay[s] || [];
-    const cls = ['day', s === today && 'today', s === sel && 'sel', wd === 0 && 'sun', wd === 6 && 'sat'].filter(Boolean).join(' ');
+    const cls = ['day', s === today && 'today', s === sel && 'sel', wd === 0 && 'sun', wd === 6 && 'sat', holName(s) && 'hol'].filter(Boolean).join(' ');
     cells.push(el('button', { type: 'button', className: cls, onclick: () => { sel = s; render(); } },
       el('b', { textContent: d }),
       ...items.slice(0, 3).map(([c, t]) => el('span', { className: c, textContent: t })),
@@ -440,7 +455,7 @@ function render() {
   const evItem = e => el('li', {},
     el('span', { className: 'tm', textContent: e.tm || '종일' }), el('span', { className: 't', textContent: e.t }),
     delBtn(() => { data.events = data.events.filter(x => x !== e); change(); }));
-  $('#selTitle').textContent = label(sel) + (sel === today ? ' · 오늘' : '');
+  $('#selTitle').textContent = label(sel) + (sel === today ? ' · 오늘' : '') + (holName(sel) ? ' · ' + holName(sel) : '');
   const dayEv = data.events.filter(e => e.d === sel).sort(byTime);
   const dayTodo = data.todos.filter(t => !t.d && t.due === sel);
   $('#dayEvents').replaceChildren(...dayEv.map(evItem), ...dayTodo.map(t => el('li', {},

@@ -49,7 +49,7 @@
   <div class="top"><h1>사진 손질</h1><a class="home" href="./">junai ←</a></div>
   <p class="desc">배경 제거 · 4배 업스케일 · PNG 저장</p>
   <div class="safe">🔒 사진은 이 기기 밖으로 나가지 않아요. 브라우저 안에서 AI가 처리합니다.<br>
-    처음 한 번만 AI 모델 파일(배경 제거 약 88MB, 업스케일 약 53MB)을 내려받아요.</div>
+    처음 한 번만 AI 모델 파일(배경 제거 약 123MB, 업스케일 약 53MB)을 내려받아요.</div>
 
   <label class="drop" id="drop">
     <input type="file" id="file" accept="image/*" hidden>
@@ -72,7 +72,7 @@
   </div>
 
   <div class="note">
-    AI 모델: 배경 제거 <a href="https://huggingface.co/imgly/isnet-general-onnx">ISNet</a>(MIT),
+    AI 모델: 배경 제거 <a href="https://huggingface.co/wonfy/BiRefNet_lite-ONNX-webgpu">BiRefNet lite</a>(MIT),
     업스케일 <a href="https://huggingface.co/Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr">Swin2SR</a>(Apache-2.0) ·
     실행 <a href="https://github.com/huggingface/transformers.js">Transformers.js</a>.<br>
     PC 크롬·엣지에서 가장 빨라요(WebGPU). 휴대폰이나 오래된 PC에서는 느리거나 메모리가 모자랄 수 있어요.
@@ -85,8 +85,8 @@ import { pipeline, AutoModel, AutoProcessor, RawImage } from 'https://cdn.jsdeli
 const $ = id => document.getElementById(id);
 const gpu = !!navigator.gpu;
 const device = gpu ? 'webgpu' : 'wasm';
-// BiRefNet은 일부 그래픽카드(WebGPU 버퍼 한도 16)에서 돌지 않아 ISNet을 씀, 업스케일은 이 PC에서 확인한 fp32
-const BG_ID = 'imgly/isnet-general-onnx', UP_ID = 'Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr';
+// 배경: BiRefNet lite를 WebGPU용으로 다시 짠 판(원본 onnx-community 판은 버퍼 한도 16인 그래픽카드에서 실패, ISNet은 배경과 색이 비슷한 부분을 지워 버림)
+const BG_ID = 'wonfy/BiRefNet_lite-ONNX-webgpu', UP_ID = 'Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr';
 const UP_MAX = 512; // shortcut: 업스케일 입력은 긴 변 512px로 줄여서 넣음(결과 최대 2048px), 더 큰 사진을 원본 크기로 키우려면 타일 나눠 처리로 바꿀 것
 let src = null, name = 'photo', fill = 'none', models = {};
 
@@ -116,9 +116,9 @@ function loadUp() {
 // 배경 마스크(흑백, 흰색 = 남길 부분)를 사진 크기로
 async function mask(canvas) {
   const [m, proc] = await loadBg();
-  setStatus('배경 지우는 중…', null);
-  const { output } = await m({ input: (await proc(await RawImage.fromCanvas(canvas))).pixel_values });
-  return (await RawImage.fromTensor(output[0].mul(255).clamp(0, 255).to('uint8')).resize(canvas.width, canvas.height)).toCanvas();
+  setStatus('배경 지우는 중… (몇 초 걸려요)', null);
+  const { output_image } = await m({ input_image: (await proc(await RawImage.fromCanvas(canvas))).pixel_values });
+  return (await RawImage.fromTensor(output_image[0].sigmoid().mul(255).clamp(0, 255).to('uint8')).resize(canvas.width, canvas.height)).toCanvas();
 }
 
 function canvasOf(img, w, h) {

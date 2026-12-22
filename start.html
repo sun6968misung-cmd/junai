@@ -45,7 +45,6 @@
   #clock { font-size: 44px; font-weight: 800; letter-spacing: -1.5px; line-height: 1; font-variant-numeric: tabular-nums; }
   #today { color: var(--mut); font-size: 14px; margin-top: 4px; }
   #wClock .r { margin-left: auto; display: flex; gap: 6px; align-items: center; }
-  .logo { font-weight: 800; } .logo span { background: #c9f25c; padding: 0 4px; border-radius: 4px; }
 
   .add { display: flex; gap: 6px; margin-top: 10px; } .add input { flex: 1; } .add input[type=time] { flex: none; width: 108px; }
   li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
@@ -145,7 +144,7 @@
 <main>
   <section class="w" id="wClock">
     <div><div id="clock"></div><div id="today"></div></div>
-    <div class="r"><a class="logo" href="./">jun<span>ai</span></a><button id="briefBtn" type="button">☀ 오늘</button><button id="themeBtn" type="button">🎨 꾸미기</button><button id="lockBtn" type="button">잠금</button></div>
+    <div class="r"><button id="briefBtn" type="button">☀ 오늘</button><button id="themeBtn" type="button">🎨 꾸미기</button><button id="lockBtn" type="button">잠금</button></div>
   </section>
   <section class="w" id="wWeather">
     <h2>🌤 날씨<small id="wxPlace"></small><button type="button" class="r" id="wxEdit">지역 변경</button></h2>

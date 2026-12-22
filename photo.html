@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>사진 손질 · 배경 제거 · 업스케일 | junai</title>
+<title>사진 손질 · 4배 업스케일 | junai</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
   :root { --bg: #f6f6f3; --ink: #15171b; --mut: #6b6f78; --line: #e6e5df; --card: #fff; --hl: #c9f25c; --a: #0a7b83; }
@@ -20,13 +20,6 @@
           border-radius: 18px; background: var(--card); color: var(--mut); cursor: pointer; padding: 18px; font-size: 14px; }
   .drop.on { border-color: var(--a); background: #e6f4f5; }
   .drop b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
-  .opts { margin-top: 12px; display: grid; gap: 8px; }
-  .opt { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; cursor: pointer; }
-  .opt input { width: 20px; height: 20px; accent-color: var(--a); }
-  .opt b { display: block; font-size: 15px; } .opt span { font-size: 12.5px; color: var(--mut); }
-  .seg { display: flex; background: #e9e8e2; border-radius: 12px; padding: 4px; }
-  .seg button { flex: 1; font: inherit; border: 0; background: transparent; padding: 9px 4px; border-radius: 9px; font-weight: 700; color: var(--mut); cursor: pointer; }
-  .seg button[aria-pressed=true] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
   .go { margin-top: 12px; width: 100%; font: inherit; font-size: 16px; font-weight: 800; padding: 14px; border: 0; border-radius: 999px;
         background: var(--ink); color: #fff; cursor: pointer; }
   .go:disabled { opacity: .4; cursor: default; }
@@ -47,20 +40,14 @@
 <body>
 <div class="wrap">
   <div class="top"><h1>사진 손질</h1><a class="home" href="./">junai ←</a></div>
-  <p class="desc">배경 제거 · 4배 업스케일 · PNG 저장</p>
+  <p class="desc">작은 사진을 4배로 선명하게 키워 PNG로 저장 · PC에서 수십 초~1분 (긴 변 512px까지 키움, 결과 최대 2048px)</p>
   <div class="safe">🔒 사진은 이 기기 밖으로 나가지 않아요. 브라우저 안에서 AI가 처리합니다.<br>
-    처음 한 번만 AI 모델 파일(배경 제거 약 123MB, 업스케일 약 53MB)을 내려받아요.</div>
+    처음 한 번만 AI 모델 파일(약 53MB)을 내려받아요.</div>
 
   <label class="drop" id="drop">
     <input type="file" id="file" accept="image/*" hidden>
     <div><b>사진을 고르거나 끌어다 놓기</b>붙여넣기(Ctrl+V)도 됩니다</div>
   </label>
-
-  <div class="opts">
-    <label class="opt"><input type="checkbox" id="bg" checked><div><b>배경 제거</b><span>상품·사람만 남기고 배경을 지워요</span></div></label>
-    <label class="opt"><input type="checkbox" id="up"><div><b>4배 업스케일</b><span>작은 사진을 4배로 선명하게 키워요 · PC에서 수십 초~1분 (긴 변 512px까지 키움, 결과 최대 2048px)</span></div></label>
-    <div class="seg" id="fill"><button data-v="none" aria-pressed="true">투명 배경</button><button data-v="#ffffff" aria-pressed="false">흰 배경</button></div>
-  </div>
 
   <button class="go" id="go" disabled>사진을 먼저 골라 주세요</button>
   <div class="status" id="status"></div>
@@ -72,23 +59,21 @@
   </div>
 
   <div class="note">
-    AI 모델: 배경 제거 <a href="https://huggingface.co/wonfy/BiRefNet_lite-ONNX-webgpu">BiRefNet lite</a>(MIT),
-    업스케일 <a href="https://huggingface.co/Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr">Swin2SR</a>(Apache-2.0) ·
+    AI 모델: 업스케일 <a href="https://huggingface.co/Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr">Swin2SR</a>(Apache-2.0) ·
     실행 <a href="https://github.com/huggingface/transformers.js">Transformers.js</a>.<br>
     PC 크롬·엣지에서 가장 빨라요(WebGPU). 휴대폰이나 오래된 PC에서는 느리거나 메모리가 모자랄 수 있어요.
   </div>
 </div>
 
 <script type="module">
-import { pipeline, AutoModel, AutoProcessor, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+import { pipeline, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
 const $ = id => document.getElementById(id);
 const gpu = !!navigator.gpu;
 const device = gpu ? 'webgpu' : 'wasm';
-// 배경: BiRefNet lite를 WebGPU용으로 다시 짠 판(원본 onnx-community 판은 버퍼 한도 16인 그래픽카드에서 실패, ISNet은 배경과 색이 비슷한 부분을 지워 버림)
-const BG_ID = 'wonfy/BiRefNet_lite-ONNX-webgpu', UP_ID = 'Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr';
+const UP_ID = 'Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr';
 const UP_MAX = 512; // shortcut: 업스케일 입력은 긴 변 512px로 줄여서 넣음(결과 최대 2048px), 더 큰 사진을 원본 크기로 키우려면 타일 나눠 처리로 바꿀 것
-let src = null, name = 'photo', fill = 'none', models = {};
+let src = null, name = 'photo', model = null;
 
 function setStatus(t, p) {
   $('status').textContent = t;
@@ -104,21 +89,8 @@ function progress(label) {
     setStatus(label + ' 내려받는 중… ' + (l / 1e6).toFixed(0) + ' / ' + (t / 1e6).toFixed(0) + 'MB', l / t);
   };
 }
-function loadBg() {
-  return models.bg ??= Promise.all([
-    AutoModel.from_pretrained(BG_ID, { device, dtype: gpu ? 'fp16' : 'fp32', progress_callback: progress('배경 제거 모델') }),
-    AutoProcessor.from_pretrained(BG_ID),
-  ]);
-}
 function loadUp() {
-  return models.up ??= pipeline('image-to-image', UP_ID, { device, dtype: 'fp32', progress_callback: progress('업스케일 모델') });
-}
-// 배경 마스크(흑백, 흰색 = 남길 부분)를 사진 크기로
-async function mask(canvas) {
-  const [m, proc] = await loadBg();
-  setStatus('배경 지우는 중… (몇 초 걸려요)', null);
-  const { output_image } = await m({ input_image: (await proc(await RawImage.fromCanvas(canvas))).pixel_values });
-  return (await RawImage.fromTensor(output_image[0].sigmoid().mul(255).clamp(0, 255).to('uint8')).resize(canvas.width, canvas.height)).toCanvas();
+  return model ??= pipeline('image-to-image', UP_ID, { device, dtype: 'fp32', progress_callback: progress('업스케일 모델') });
 }
 
 function canvasOf(img, w, h) {
@@ -134,43 +106,22 @@ async function load(file) {
   $('inInfo').textContent = '원본 · ' + src.width + '×' + src.height;
   $('view').hidden = false; $('save').style.display = 'none';
   const o = $('cout'); o.width = 1; o.height = 1; $('outInfo').textContent = '결과';
-  $('go').disabled = false; $('go').textContent = '손질하기';
+  $('go').disabled = false; $('go').textContent = '4배로 키우기';
   setStatus('');
 }
 
 async function run() {
-  const doBg = $('bg').checked, doUp = $('up').checked;
-  if (!doBg && !doUp) { setStatus('배경 제거나 업스케일 중 하나는 골라 주세요'); return; }
   $('go').disabled = true;
   const t0 = performance.now();
   try {
-    let rgb = canvasOf(src), alpha = null;
-    if (doBg) {
-      alpha = await mask(rgb);
-    }
-    if (doUp) {
-      const k = Math.min(1, UP_MAX / Math.max(src.width, src.height));
-      const small = canvasOf(src, Math.round(src.width * k), Math.round(src.height * k));
-      const up = await loadUp();
-      setStatus('4배로 키우는 중… 수십 초~1분 걸려요. 탭을 닫지 마세요', null);
-      const big = (await up(await RawImage.fromCanvas(small))).toCanvas();
-      rgb = canvasOf(big, small.width * 4, small.height * 4); // 모델이 덧댄 가장자리를 잘라 정확히 4배로
-    }
-    const W = rgb.width, H = rgb.height, o = $('cout');
+    const k = Math.min(1, UP_MAX / Math.max(src.width, src.height));
+    const small = canvasOf(src, Math.round(src.width * k), Math.round(src.height * k));
+    const up = await loadUp();
+    setStatus('4배로 키우는 중… 수십 초~1분 걸려요. 탭을 닫지 마세요', null);
+    const big = (await up(await RawImage.fromCanvas(small))).toCanvas();
+    const W = small.width * 4, H = small.height * 4, o = $('cout'); // 모델이 덧댄 가장자리를 잘라 정확히 4배로
     o.width = W; o.height = H;
-    const ctx = o.getContext('2d');
-    ctx.drawImage(rgb, 0, 0);
-    if (alpha) {
-      // 마스크 밝기를 최종 크기에 맞춰 투명도로 입힘
-      const a = canvasOf(alpha, W, H).getContext('2d').getImageData(0, 0, W, H).data;
-      const img = ctx.getImageData(0, 0, W, H), d = img.data;
-      for (let i = 3; i < d.length; i += 4) d[i] = a[i - 3];
-      ctx.putImageData(img, 0, 0);
-    }
-    if (fill !== 'none') {
-      ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = fill; ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'source-over';
-    }
+    o.getContext('2d').drawImage(big, 0, 0, W, H);
     $('outInfo').textContent = '결과 · ' + W + '×' + H;
     $('save').style.display = 'block';
     setStatus('끝! ' + ((performance.now() - t0) / 1000).toFixed(1) + '초 · ' + (gpu ? 'WebGPU' : 'CPU') + '로 처리');
@@ -187,8 +138,6 @@ drop.ondragover = e => { e.preventDefault(); drop.classList.add('on'); };
 drop.ondragleave = () => drop.classList.remove('on');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); load(e.dataTransfer.files[0]); };
 addEventListener('paste', e => { const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) load(f); });
-$('fill').onclick = e => { const v = e.target.dataset.v; if (!v) return; fill = v;
-  [...$('fill').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); };
 $('go').onclick = run;
 $('save').onclick = () => $('cout').toBlob(b => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name + '_junai.png'; a.click();

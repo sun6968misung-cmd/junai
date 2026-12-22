@@ -12,7 +12,7 @@
   * { box-sizing: border-box; } [hidden] { display: none !important; }
   body { margin: 0; min-height: 100vh; font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
          color: var(--ink); -webkit-text-size-adjust: 100%;
-         background: linear-gradient(160deg, #143257 0%, #2a64a0 45%, #8dbde3 100%) fixed; padding-bottom: 110px; }
+         background: var(--bgimg, linear-gradient(160deg, #143257, #2a64a0 45%, #8dbde3)) fixed; padding-bottom: 110px; }
   a { color: inherit; text-decoration: none; }
   button, input, textarea, select { font: inherit; color: inherit; }
   button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 13px; cursor: pointer; font-size: 13.5px; }
@@ -106,9 +106,27 @@
   #bmAdd { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 11; width: min(420px, calc(100% - 24px));
            background: #fff; border-radius: 16px; padding: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.25); margin: 0; }
 
-  #lock { position: fixed; inset: 0; z-index: 30; background: linear-gradient(160deg, #143257, #2a64a0 45%, #8dbde3); display: grid; place-items: center; padding: 20px; }
+  #lock { position: fixed; inset: 0; z-index: 30; background: var(--bgimg, linear-gradient(160deg, #143257, #2a64a0 45%, #8dbde3)); display: grid; place-items: center; padding: 20px; }
   #lock form { background: #fff; border-radius: 18px; padding: 24px; width: 100%; max-width: 360px; display: grid; gap: 10px; }
   #lock p { margin: 0; color: var(--mut); font-size: 14px; }
+
+  /* 화면 꾸미기: 카드 재질 */
+  body.solid .w { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: var(--line); }
+  body.dark { --ink: #e9eef6; --mut: #9aa7ba; --line: rgba(255,255,255,.1); --glass: rgba(16,22,34,.62); --soft: rgba(80,140,230,.22); }
+  body.dark .w { border-color: rgba(255,255,255,.08); }
+  body.dark button, body.dark input, body.dark select { background: rgba(255,255,255,.08); }
+  body.dark .chips button.on, body.dark button.dark { color: #111; }
+  body.dark .x, body.dark .sw button { background: none; } body.dark .wxHours div { background: rgba(255,255,255,.07); }
+  body.dark .cal .day { background: rgba(255,255,255,.06); } body.dark .cal .day.out { background: transparent; } body.dark .cal .day.sel { background: rgba(255,255,255,.16); }
+  body.dark .ev { color: #bcd6ff; } body.dark .ev.td { background: rgba(255,200,60,.2); color: #ffdc8a; }
+  body.dark #lock form, body.dark #bmAdd { background: #1b2333; }
+  .note textarea, #msg { color: #1e2430; }
+  #themePanel { position: fixed; top: 70px; right: 18px; z-index: 25; width: min(340px, calc(100% - 24px)); }
+  #themePanel h3 { font-size: 13px; color: var(--mut); margin: 12px 0 6px; }
+  .sw { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .sw button { padding: 0; border: 0; background: none; font-size: 11.5px; color: var(--ink); text-align: center; }
+  .sw i { display: block; height: 34px; border-radius: 10px; margin-bottom: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+  .sw button.on i { outline: 2px solid var(--blue); outline-offset: 2px; }
 
   @media (max-width: 900px) {
     main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "clock" "weather" "todo" "cal" "memo" "dday"; padding: 12px; }
@@ -122,7 +140,7 @@
 <main>
   <section class="w" id="wClock">
     <div><div id="clock"></div><div id="today"></div></div>
-    <div class="r"><a class="logo" href="./">jun<span>ai</span></a><button id="lockBtn" type="button">잠금</button></div>
+    <div class="r"><a class="logo" href="./">jun<span>ai</span></a><button id="themeBtn" type="button">🎨 꾸미기</button><button id="lockBtn" type="button">잠금</button></div>
   </section>
   <section class="w" id="wWeather">
     <h2>🌤 날씨<small id="wxPlace"></small><button type="button" class="r" id="wxEdit">지역 변경</button></h2>
@@ -163,6 +181,11 @@
     <ul id="upcoming"></ul>
   </section>
 </main>
+<section class="w" id="themePanel" hidden>
+  <h2>🎨 화면 꾸미기<button type="button" class="r x" id="themeClose" aria-label="닫기">×</button></h2>
+  <h3>배경</h3><div class="sw" id="swBg"></div>
+  <h3>카드</h3><div class="chips" id="swCard"></div>
+</section>
 <nav id="dock" aria-label="즐겨찾기"></nav>
 <form class="add" id="bmAdd" hidden><input name="t" placeholder="이름" required aria-label="이름"><input name="u" placeholder="주소" required aria-label="주소"><button>추가</button></form>
 <div id="lock" hidden>
@@ -329,7 +352,27 @@ async function save() {
 
 function delBtn(fn) { return el('button', { className: 'x', type: 'button', textContent: '×', ariaLabel: '삭제', onclick: fn }); }
 
+// 화면 꾸미기: data.theme = { bg, card } 로 저장돼 기기끼리 같이 바뀜
+const BGS = {
+  blue: ['파랑', '#143257, #2a64a0 45%, #8dbde3'], sky: ['하늘', '#2f7fc9, #74bdea 45%, #dcf1fc'], mint: ['민트', '#0f5f5a, #2f9c8f 45%, #a8e3d2'],
+  moss: ['이끼', '#2f4a24, #5f8a43 45%, #c9dfa4'], sand: ['모래', '#7a5a35, #c49a63 45%, #f1dcb8'], coral: ['산호', '#8a2f3c, #e0675e 45%, #ffc9a8'],
+  pink: ['분홍', '#7a3060, #d97aa8 45%, #f8d3e6'], violet: ['보라', '#2e2463, #6c55c4 45%, #c9bdf3'], slate: ['회색', '#1f2630, #46505e 45%, #9aa3ae'],
+  night: ['밤', '#05070d, #121a2b 50%, #1f2b44'] };
+const CARDS = { glass: '유리', solid: '흰 종이', dark: '어두운 유리' };
+function applyTheme() {
+  const t = { bg: 'blue', card: 'glass', ...(data && data.theme) }, g = (BGS[t.bg] || BGS.blue)[1];
+  document.body.style.setProperty('--bgimg', `linear-gradient(160deg, ${g})`);
+  document.body.className = t.card === 'glass' ? '' : t.card;
+  document.querySelector('meta[name=theme-color]').content = g.split(',')[0];
+  if ($('#themePanel').hidden) return;
+  const pick = (k, v) => { data.theme = { ...data.theme, [k]: v }; change(); };
+  $('#swBg').replaceChildren(...Object.entries(BGS).map(([k, [n, c]]) => el('button', { type: 'button', className: k === t.bg ? 'on' : '', onclick: () => pick('bg', k) },
+    el('i', { style: `background:linear-gradient(160deg, ${c})` }), n)));
+  $('#swCard').replaceChildren(...Object.entries(CARDS).map(([k, n]) => el('button', { type: 'button', className: k === t.card ? 'on' : '', textContent: n, onclick: () => pick('card', k) })));
+}
+
 function render() {
+  applyTheme();
   const now = new Date();
   if (!data) return;
 
@@ -457,6 +500,8 @@ $('#wxForm').onsubmit = async e => {
 };
 setInterval(() => loadWx(true), 30 * 60e3);
 $('#next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+$('#themeBtn').onclick = () => { if (!data) return; $('#themePanel').hidden = !$('#themePanel').hidden; applyTheme(); };
+$('#themeClose').onclick = () => { $('#themePanel').hidden = true; };
 $('#lockBtn').onclick = () => { localStorage.removeItem('start-pw'); localStorage.removeItem('start-cache'); location.reload(); };
 $('#lockForm').onsubmit = async e => {
   e.preventDefault(); pw = e.target.pw.value.trim(); e.target.reset();

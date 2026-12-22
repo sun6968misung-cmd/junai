@@ -3,51 +3,140 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>junai</title>
+<title>junai · AI로 만든 작은 도구들</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-  :root { --bg: #f4f6f9; --ink: #14213d; --mut: #6b7686; --line: #e4e8ee; --card: #fff; --a: #0a7b83; --a2: #e6f4f5; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #12161c; --ink: #e8ecf2; --mut: #95a0b0; --line: #262d37; --card: #1a2029; --a: #5cc8ce; --a2: #17393c; }
-  }
+  :root { --bg: #f6f6f3; --ink: #15171b; --mut: #6b6f78; --line: #e6e5df; --card: #fff; --hl: #c9f25c; --soft: #eaf1fb; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  body { margin: 0; font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
          background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 56px 18px 40px; }
-  header { margin-bottom: 28px; }
-  .logo { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 16px;
-          background: linear-gradient(135deg, #0a7b83, #14596a); color: #fff; font-weight: 800; font-size: 22px; }
-  h1 { font-size: 34px; font-weight: 800; margin: 16px 0 6px; letter-spacing: -.5px; }
-  .desc { margin: 0; color: var(--mut); font-size: 15px; }
-  h2 { font-size: 13px; color: var(--mut); font-weight: 700; margin: 0 0 10px; }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-  .card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px;
-          color: inherit; text-decoration: none; transition: transform .15s, border-color .15s; }
-  .card:hover, .card:focus-visible { transform: translateY(-2px); border-color: var(--a); outline: none; }
-  .ico { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
-         background: var(--a2); font-size: 20px; }
-  .card b { display: block; font-size: 17px; margin: 12px 0 4px; }
-  .card span { color: var(--mut); font-size: 13.5px; line-height: 1.5; }
-  footer { margin-top: 40px; color: var(--mut); font-size: 12px; }
+  a { color: inherit; text-decoration: none; }
+  .in { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header { position: sticky; top: 0; z-index: 9; background: rgba(246,246,243,.88); backdrop-filter: blur(10px);
+           border-bottom: 1px solid var(--line); }
+  header .in { display: flex; align-items: center; height: 60px; gap: 24px; }
+  .logo { font-weight: 800; font-size: 19px; letter-spacing: -.3px; }
+  .logo span { background: var(--hl); padding: 0 4px; border-radius: 4px; }
+  nav { display: flex; gap: 18px; font-size: 14px; color: var(--mut); }
+  nav a:hover { color: var(--ink); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 999px; font-size: 14px;
+          font-weight: 700; border: 1px solid var(--line); background: var(--card); }
+  .pill.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pill:hover { transform: translateY(-1px); }
+  header .pill { margin-left: auto; padding: 8px 14px; }
+
+  .hero { padding: 72px 0 56px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); background: var(--card);
+           border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2fbf71; }
+  h1 { font-size: clamp(38px, 7vw, 60px); font-weight: 800; line-height: 1.2; letter-spacing: -1.5px; margin: 20px 0 18px; }
+  mark { background: linear-gradient(transparent 58%, var(--hl) 58%); color: inherit; padding: 0 4px; }
+  .lead { font-size: 17px; line-height: 1.7; color: var(--mut); margin: 0 0 14px; max-width: 520px; }
+  .tags { font-size: 13px; color: var(--mut); }
+
+  .feat { background: var(--soft); border-radius: 28px; padding: 40px; display: grid; gap: 32px;
+          grid-template-columns: 1fr 1fr; align-items: center; }
+  .feat .k { display: inline-block; font-size: 12px; font-weight: 700; background: var(--hl); padding: 4px 10px; border-radius: 999px; }
+  .feat h2 { font-size: 30px; font-weight: 800; letter-spacing: -.8px; margin: 14px 0 10px; }
+  .feat p { color: var(--mut); line-height: 1.7; margin: 0 0 22px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* 시간표 화면을 흉내 낸 미리보기 (스크린샷 대신) */
+  .phone { background: #fff; border-radius: 22px; padding: 18px; box-shadow: 0 20px 40px rgba(20,40,80,.12); max-width: 320px; justify-self: center; width: 100%; }
+  .phone .nx { background: linear-gradient(135deg,#0a7b83,#14596a); color: #fff; border-radius: 14px; padding: 14px 16px; }
+  .phone .nx small { opacity: .85; font-size: 11px; } .phone .nx b { display: block; font-size: 24px; margin: 2px 0; }
+  .phone .nx span { font-size: 12px; opacity: .9; }
+  .row { display: flex; justify-content: space-between; font-size: 13px; padding: 9px 4px; border-bottom: 1px solid #eef0f3; }
+  .row b { font-size: 15px; } .row:last-child { border: 0; } .row.past { opacity: .35; }
+
+  .pts { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 28px 0 0; }
+  .pts div { padding: 22px 20px; } .pts div + div { border-left: 1px solid var(--line); }
+  .pts b { display: block; margin-bottom: 4px; } .pts span { font-size: 13.5px; color: var(--mut); }
+
+  .sec { padding: 64px 0 0; }
+  .sec h2 { font-size: 28px; font-weight: 800; letter-spacing: -.8px; margin: 0 0 6px; }
+  .sec > .in > p { color: var(--mut); margin: 0 0 22px; font-size: 14.5px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 10px 10px 16px; transition: transform .15s, box-shadow .15s; }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(0,0,0,.07); }
+  .thumb { position: relative; height: 120px; border-radius: 12px; display: grid; place-items: center; font-size: 44px; background: var(--soft); }
+  .thumb.soon { background: repeating-linear-gradient(45deg, #f1f0ea 0 10px, #f6f5f0 10px 20px); color: var(--mut); font-size: 14px; }
+  .num { position: absolute; top: 10px; left: 10px; width: 26px; height: 26px; border-radius: 8px; background: var(--ink); color: #fff;
+         font-size: 13px; font-weight: 800; display: grid; place-items: center; }
+  .card b { display: block; margin: 14px 8px 4px; font-size: 16px; } .card span { display: block; margin: 0 8px; font-size: 13.5px; color: var(--mut); line-height: 1.5; }
+
+  footer { margin-top: 80px; border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 13px; color: var(--mut); }
+
+  @media (max-width: 720px) {
+    nav { display: none; }
+    .hero { padding: 48px 0 40px; }
+    .feat { grid-template-columns: 1fr; padding: 26px; }
+    .pts { grid-template-columns: 1fr; } .pts div + div { border-left: 0; border-top: 1px solid var(--line); }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="logo" aria-hidden="true">J</div>
-    <h1>junai</h1>
-    <p class="desc">AI로 만든 작은 도구들</p>
-  </header>
-  <main>
-    <h2>프로젝트</h2>
-    <div class="grid">
-      <a class="card" href="daegyeong.html">
-        <div class="ico" aria-hidden="true">🚆</div>
-        <b>대경선 시간표</b>
-        <span>서대구 ↔ 사곡 · 다음 열차까지 남은 시간</span>
-      </a>
+<header>
+  <div class="in">
+    <a class="logo" href="./">jun<span>ai</span></a>
+    <nav><a href="#apps">프로젝트</a></nav>
+    <a class="pill dark" href="daegyeong.html">🚆 시간표</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero in">
+    <span class="badge">AI와 함께 만드는 개인 프로젝트</span>
+    <h1>필요한 건<br><mark>직접 만들어 씁니다</mark></h1>
+    <p class="lead">매일 쓰는 작은 불편을 AI로 하나씩 풀어 봅니다. 만든 도구는 여기에 모아 둡니다.</p>
+    <div class="tags">#바이브코딩 #개인도구 #생활</div>
+  </section>
+
+  <section class="in">
+    <div class="feat">
+      <div>
+        <span class="k">대표 도구 · 모바일</span>
+        <h2>대경선 시간표</h2>
+        <p>서대구 ↔ 사곡 구간만 골라 담았습니다. 지금 시각 기준으로 다음 열차와 남은 시간을 바로 보여 줍니다.</p>
+        <div class="btns">
+          <a class="pill dark" href="daegyeong.html">시간표 열기 →</a>
+        </div>
+      </div>
+      <div class="phone" aria-hidden="true">
+        <div class="nx"><small>서대구 출발 · 평일</small><b>다음 07:33</b><span>12분 후 출발 · 08:04 도착</span></div>
+        <div class="row past"><b>07:17</b>07:48 · 31분</div>
+        <div class="row"><b>07:33</b>08:04 · 31분</div>
+        <div class="row"><b>07:57</b>08:28 · 31분</div>
+        <div class="row"><b>08:20</b>08:51 · 31분</div>
+      </div>
     </div>
-  </main>
-  <footer>junai.kr</footer>
-</div>
+    <div class="pts">
+      <div><b>설치 없이</b><span>링크만 열면 바로 씁니다</span></div>
+      <div><b>휴대폰에 맞춤</b><span>한 손으로 보기 편하게</span></div>
+      <div><b>계속 추가</b><span>필요한 게 생기면 또 만듭니다</span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="apps">
+    <div class="in">
+      <h2>프로젝트</h2>
+      <p>지금까지 만든 것들</p>
+      <div class="grid">
+        <a class="card" href="daegyeong.html">
+          <div class="thumb"><span class="num">1</span>🚆</div>
+          <b>대경선 시간표</b>
+          <span>서대구 ↔ 사곡 · 다음 열차까지 남은 시간</span>
+        </a>
+        <div class="card" aria-label="준비 중">
+          <div class="thumb soon">준비 중</div>
+          <b>다음 프로젝트</b>
+          <span>곧 추가됩니다</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="in">© 2026 junai · junai.kr</div></footer>
 </body>
 </html>

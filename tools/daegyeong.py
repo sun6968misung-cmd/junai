@@ -59,11 +59,12 @@ def convert(path):
         cols = sorted(k for k in head['열차번호'] if k > 0)
         trains = []
         for c in cols:
-            t = []
+            a, d = [], []
             for arr, dep in times:
-                a, d = minutes(arr.get(c)), minutes(dep.get(c))
-                t.append(a if a is not None else d)  # 역에 들어오는 시각, 시발역은 출발 시각
-            trains.append({'no': head['열차번호'][c], 'from': head['시발역'].get(c, ''), 'to': head['종착역'].get(c, ''), 't': t})
+                x, y = minutes(arr.get(c)), minutes(dep.get(c))
+                a.append(x if x is not None else y)  # 도착 (시발역은 출발 시각)
+                d.append(y if y is not None else x)  # 출발 (종착역은 도착 시각)
+            trains.append({'no': head['열차번호'][c], 'from': head['시발역'].get(c, ''), 'to': head['종착역'].get(c, ''), 'a': a, 'd': d})
         assert len(stations) >= 2 and trains, name
         out[name] = {'stations': stations, 'trains': trains}
     return out

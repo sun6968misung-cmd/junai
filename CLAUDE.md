@@ -17,6 +17,6 @@
 
 ## 페이지
 - `index.html`: 첫 화면. 프로젝트를 늘리면 `#apps`의 `.grid`에 카드 추가
-- `daegyeong.html` + `daegyeong.json`: 대경선 시간표 (정차역 8곳)
+- `daegyeong.html` + `daegyeong.json`: 대경선 시간표 (정차역 8곳, 타는 역 출발·내리는 역 도착)
 - 시각표가 바뀌면 코레일 누리집 → 열차운임/시간표의 "대경선 전동열차 시각표" 엑셀을 받아
   `python -I tools/daegyeong.py <엑셀> daegyeong.json`

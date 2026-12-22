@@ -8,9 +8,10 @@
 h1{font-size:22px;font-weight:800;margin:0}
 .home{font-size:13px;color:var(--mut);text-decoration:none}
 .desc{margin:4px 0 0;color:var(--mut);font-size:12.5px}
-.pick{margin-top:12px;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px}
-.pick span{font-size:13px;color:var(--mut);white-space:nowrap}
-select{flex:1;font:inherit;font-size:18px;font-weight:800;color:var(--ink);border:0;background:transparent;padding:4px 0;cursor:pointer}
+.route{margin-top:12px;display:flex;align-items:center;gap:6px}
+.pick{flex:1;min-width:0;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.pick span{font-size:11.5px;color:var(--mut)}
+select{width:100%;font:inherit;font-size:18px;font-weight:800;color:var(--ink);border:0;background:transparent;padding:4px 0;cursor:pointer}
 .seg{display:flex;background:#e3e8ef;border-radius:12px;padding:4px;margin-top:10px}
 .seg button{flex:1;font:inherit;border:0;background:transparent;padding:10px 4px;border-radius:9px;font-weight:700;color:var(--mut);font-size:15px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -24,17 +25,22 @@ tr.hr td{background:#fafbfd;color:var(--mut);font-size:12px;font-weight:700;padd
 td.dep{font-weight:800;font-size:17px;white-space:nowrap}td.no{color:var(--mut);font-size:11.5px}
 tr.past td{opacity:.35}tr.nx td{background:var(--a2)}tr.nx td.dep{color:var(--a)}
 .empty{padding:24px;text-align:center;color:var(--mut)}
+.swap{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:18px;color:var(--a);cursor:pointer}
+td.no{line-height:1.35}
 .note{margin-top:14px;font-size:12.5px;color:var(--mut);line-height:1.7}
 </style></head><body>
 <div class="wrap">
 <div class="top"><h1>대경선 시간표</h1><a class="home" href="./">junai ←</a></div>
-<p class="desc">2026. 9. 1. 개정 시각표 · 고른 역에 열차가 들어오는 시각</p>
-<label class="pick"><span>타는 역</span><select id="st"></select></label>
-<div class="seg" id="dir"><button data-v="상">구미 방면</button><button data-v="하">경산 방면</button></div>
+<p class="desc">2026. 9. 1. 개정 시각표 · 타는 역은 출발 시각, 내리는 역은 도착 시각</p>
+<div class="route">
+<label class="pick"><span>타는 역</span><select id="fr"></select></label>
+<button class="swap" id="swap" aria-label="타는 역과 내리는 역 바꾸기">⇄</button>
+<label class="pick"><span>내리는 역</span><select id="to"></select></label>
+</div>
 <div class="seg" id="day"><button data-v="평일">평일</button><button data-v="휴일">토·일·공휴일</button></div>
 <div class="next"><div class="lbl" id="lbl"></div><div class="big" id="big">불러오는 중…</div><div class="sub" id="sub"></div></div>
-<div class="card"><table><thead><tr><th>도착</th><th>행선</th><th>열차</th></tr></thead><tbody id="tb"></tbody></table></div>
-<div class="note">시각은 그 역에 들어오는 시각이에요(시발역은 출발 시각). 그 역이 종착인 열차는 뺐어요.<br>
+<div class="card"><table><thead><tr><th>출발</th><th>도착</th><th>소요</th><th>열차</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="note">출발은 타는 역을 떠나는 시각, 도착은 내리는 역에 닿는 시각이에요. 시각표의 30초 단위는 버렸어요(코레일 표기와 같음).<br>
 자료: 코레일 대경선 전동열차 시각표(2026.9.1.부터). 지연이 잦으니 코레일톡 실시간 정보도 확인하세요.</div>
 </div>
 <script>
@@ -48,44 +54,48 @@ function svcDay(){var d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);re
 function norm(m){return m<240?m+1440:m}
 function hm(m){m%=1440;return (m<600?'0':'')+Math.floor(m/60)+':'+(m%60<10?'0':'')+m%60}
 var stations=D['평일_하'].stations; // 구미 → 경산 순
-var S={st:localStorage.getItem('dg-st')||'서대구',dir:localStorage.getItem('dg-dir')||'상',day:(svcDay()%6===0)?'휴일':'평일'};
-if(stations.indexOf(S.st)<0)S.st='서대구';
-stations.forEach(function(s){var o=document.createElement('option');o.textContent=s;$('st').appendChild(o)});
-$('st').value=S.st;
-$('st').onchange=function(){S.st=this.value;localStorage.setItem('dg-st',S.st);render()};
-['dir','day'].forEach(function(k){$(k).onclick=function(e){var v=e.target.getAttribute('data-v');if(!v)return;S[k]=v;if(k==='dir')localStorage.setItem('dg-dir',v);render()}});
+function ok(s){return stations.indexOf(s)>=0}
+var S={fr:localStorage.getItem('dg-fr'),to:localStorage.getItem('dg-to'),day:(svcDay()%6===0)?'휴일':'평일'};
+if(!ok(S.fr))S.fr='서대구';
+if(!ok(S.to)||S.to===S.fr)S.to=S.fr==='사곡'?'서대구':'사곡';
+['fr','to'].forEach(function(k){
+  stations.forEach(function(s){var o=document.createElement('option');o.textContent=s;$(k).appendChild(o)});
+  $(k).onchange=function(){var v=this.value,o=k==='fr'?'to':'fr';if(v===S[o])S[o]=S[k];S[k]=v;render()};
+});
+$('swap').onclick=function(){var x=S.fr;S.fr=S.to;S.to=x;render()};
+$('day').onclick=function(e){var v=e.target.getAttribute('data-v');if(v){S.day=v;render()}};
 
 var rows=[];
 function list(){
-  var sh=D[S.day+'_'+S.dir],i=sh.stations.indexOf(S.st),out=[];
+  var down=stations.indexOf(S.to)>stations.indexOf(S.fr); // 구미→경산 쪽이면 하행
+  var sh=D[S.day+'_'+(down?'하':'상')],i=sh.stations.indexOf(S.fr),j=sh.stations.indexOf(S.to),out=[];
   sh.trains.forEach(function(t){
-    var m=t.t[i];if(m==null)return;
-    for(var j=t.t.length-1;j>=0&&t.t[j]==null;j--);
-    if(j===i)return; // 이 역이 종착
-    out.push({m:norm(m),no:t.no,to:t.to});
+    if(t.d[i]==null||t.a[j]==null)return; // 두 역을 모두 지나는 열차만
+    var d=norm(t.d[i]),a=norm(t.a[j]);
+    out.push({d:d,a:a,no:t.no,to:t.to});
   });
-  return out.sort(function(a,b){return a.m-b.m});
+  return out.sort(function(x,y){return x.d-y.d});
 }
 function render(){
-  ['dir','day'].forEach(function(k){[].forEach.call($(k).children,function(b){b.setAttribute('aria-pressed',b.getAttribute('data-v')===S[k])})});
-  $('lbl').textContent=S.st+' · '+(S.dir==='상'?'구미 방면':'경산 방면')+' · '+S.day;
-  rows=list();
-  if(!rows.length){S.dir=S.dir==="상"?"하":"상";rows=list();if(rows.length)return render()} // 끝 역은 갈 수 있는 방향으로
-  var h=-1,html="";
-  rows.forEach(function(r,k){var hh=Math.floor(r.m/60)%24;
-    if(hh!==h){h=hh;html+='<tr class="hr"><td colspan="3">'+hh+'시</td></tr>'}
-    html+='<tr data-k="'+k+'"><td class="dep">'+hm(r.m)+'</td><td>'+r.to+'</td><td class="no">'+r.no+'</td></tr>'});
-  $('tb').innerHTML=html||'<tr><td colspan="3" class="empty">이 방향으로 가는 열차가 없어요</td></tr>';
+  $('fr').value=S.fr;$('to').value=S.to;
+  localStorage.setItem('dg-fr',S.fr);localStorage.setItem('dg-to',S.to);
+  [].forEach.call($('day').children,function(b){b.setAttribute('aria-pressed',b.getAttribute('data-v')===S.day)});
+  $('lbl').textContent=S.fr+' → '+S.to+' · '+S.day;
+  rows=list();var h=-1,html='';
+  rows.forEach(function(r,k){var hh=Math.floor(r.d/60)%24;
+    if(hh!==h){h=hh;html+='<tr class="hr"><td colspan="4">'+hh+'시</td></tr>'}
+    html+='<tr data-k="'+k+'"><td class="dep">'+hm(r.d)+'</td><td>'+hm(r.a)+'</td><td>'+(r.a-r.d)+'분</td><td class="no">'+r.no+'<br>'+r.to+'행</td></tr>'});
+  $('tb').innerHTML=html||'<tr><td colspan="4" class="empty">두 역을 잇는 열차가 없어요</td></tr>';
   upd();
 }
 function upd(){
   var t=now(),nx=-1,trs=$('tb').querySelectorAll('tr[data-k]');
-  for(var k=0;k<rows.length;k++){var c='';if(rows[k].m<t)c='past';else if(nx<0){nx=k;c='nx'}trs[k].className=c}
-  if(!rows.length){$('big').textContent='열차 없음';$('sub').textContent='반대 방향을 골라 보세요';return}
-  if(nx<0){$('big').textContent='오늘 운행 종료';$('sub').textContent='첫차 '+hm(rows[0].m);return}
-  var r=rows[nx],later=rows.slice(nx+1,nx+3).map(function(x){return hm(x.m)});
-  $('big').textContent='다음 '+hm(r.m);
-  $('sub').textContent=(r.m-t)+'분 후 · '+r.to+'행'+(later.length?' · 그다음 '+later.join(', '):'');
+  for(var k=0;k<rows.length;k++){var c='';if(rows[k].d<t)c='past';else if(nx<0){nx=k;c='nx'}trs[k].className=c}
+  if(!rows.length){$('big').textContent='열차 없음';$('sub').textContent='';return}
+  if(nx<0){$('big').textContent='오늘 운행 종료';$('sub').textContent='첫차 '+hm(rows[0].d)+' → '+hm(rows[0].a);return}
+  var r=rows[nx],later=rows.slice(nx+1,nx+3).map(function(x){return hm(x.d)});
+  $('big').textContent='다음 '+hm(r.d)+' → '+hm(r.a);
+  $('sub').textContent=(r.d-t)+'분 후 출발 · '+(r.a-r.d)+'분 걸림'+(later.length?' · 그다음 '+later.join(', '):'');
 }
 render();setInterval(upd,30000);
 })();

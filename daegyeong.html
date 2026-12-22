@@ -41,7 +41,7 @@ tr.past td{opacity:.35}tr.nx td{background:var(--a2)}tr.nx td.dep{color:var(--a)
 (async function(){
 var $=function(id){return document.getElementById(id)};
 var D;
-try{D=await (await fetch('daegyeong.json')).json();}catch(e){$('big').textContent='시간표를 못 불러왔어요';return;}
+try{D=await (await fetch('daegyeong.json',{cache:'no-cache'})).json();}catch(e){$('big').textContent='시간표를 못 불러왔어요';return;}
 // 새벽 4시 전은 전날 운행으로 본다
 function now(){var d=new Date(),h=d.getHours();return (h<4?h+24:h)*60+d.getMinutes();}
 function svcDay(){var d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return d.getDay();}

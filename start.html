@@ -26,7 +26,7 @@
 
   main { max-width: 1280px; margin: 0 auto; padding: 18px; display: grid; gap: 14px; align-items: start;
          grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-         grid-template-areas: "clock weather" "cal todo" "cal memo" "cal dday"; }
+         grid-template-areas: "clock weather" "cal todo" "cal routine" "cal memo" "cal dday"; }
   .w { background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.55);
        border-radius: 18px; padding: 16px 18px; box-shadow: 0 10px 30px rgba(8,28,58,.18); min-width: 0; }
   .w h2 { display: flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 10px; }
@@ -50,7 +50,11 @@
   .wxHours b { display: block; font-size: 17px; font-weight: 400; } .wxHours small { display: block; color: var(--blue); min-height: 1.2em; }
   #wxResults button { width: 100%; text-align: left; border-radius: 10px; margin-top: 4px; }
   #wxResults li { padding: 0; border: 0; }
-  #wTodo { grid-area: todo; } #wCal { grid-area: cal; } #wMemo { grid-area: memo; } #wDday { grid-area: dday; }
+  #wTodo { grid-area: todo; } #wCal { grid-area: cal; } #wMemo { grid-area: memo; } #wDday { grid-area: dday; } #wRoutine { grid-area: routine; }
+  .rtDays { display: flex; gap: 3px; flex: none; }
+  .rtDays button { width: 22px; height: 22px; padding: 0; border-radius: 7px; font-size: 10.5px; color: var(--mut); background: rgba(255,255,255,.5); }
+  .rtDays button.on { background: #3fa86b; border-color: #3fa86b; color: #fff; }
+  .streak { color: #e8590c; font-weight: 700; }
   #clock { font-size: 44px; font-weight: 800; letter-spacing: -1.5px; line-height: 1; font-variant-numeric: tabular-nums; }
   #today { color: var(--mut); font-size: 14px; margin-top: 4px; }
   #wClock .r { margin-left: auto; display: flex; gap: 6px; align-items: center; }
@@ -145,7 +149,7 @@
   .sw button.on i { outline: 2px solid var(--blue); outline-offset: 2px; }
 
   @media (max-width: 900px) {
-    main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "clock" "weather" "todo" "cal" "memo" "dday"; padding: 12px; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "clock" "weather" "todo" "routine" "cal" "memo" "dday"; padding: 12px; }
     .cal .day { min-height: 58px; padding: 3px; } .ev { font-size: 10.5px; padding: 0 3px; }
     #clock { font-size: 36px; }
   }
@@ -180,6 +184,11 @@
       </div>
     </form>
     <datalist id="catList"></datalist>
+  </section>
+  <section class="w" id="wRoutine">
+    <h2>🔁 루틴<small id="rtLeft"></small></h2>
+    <ul id="routines"></ul>
+    <form class="add" id="rtAdd"><input name="t" placeholder="매일 할 일 (예: 물 2L, 운동 30분)" required aria-label="루틴 추가"><button>추가</button></form>
   </section>
   <section class="w" id="wCal">
     <div class="cal-head"><b id="month"></b><button type="button" id="prev" aria-label="이전 달">‹</button><button type="button" id="thisMonth">오늘</button><button type="button" id="next" aria-label="다음 달">›</button></div>
@@ -229,7 +238,7 @@ const label = s => { const d = new Date(s + 'T00:00'); return `${d.getMonth() + 
 
 let pw = localStorage.getItem('start-pw');
 let data = JSON.parse(localStorage.getItem('start-cache') || 'null');
-if (data) data.trash ||= [];  // 휴지통 생기기 전에 기기에 저장된 내용
+if (data) { data.trash ||= []; data.routines ||= []; }  // 휴지통·루틴 생기기 전에 기기에 저장된 내용
 let timer = null, saving = false, dirty = false;
 const view = new Date(); view.setDate(1);
 let sel = ymd(new Date());
@@ -334,7 +343,7 @@ async function api(method, body) {
 }
 
 function setData(j) {
-  data = { bookmarks: [], todos: [], notes: [], events: [], trash: [], ...j };
+  data = { bookmarks: [], todos: [], notes: [], events: [], trash: [], routines: [], ...j };
   const old = ymd(new Date(Date.now() - 30 * 864e5));
   data.trash = data.trash.filter(t => t.del > old);  // 30일 지난 것은 비움 (다음 저장 때 서버에도 반영)
   if (data.memo) data.notes.unshift({ t: data.memo, c: 'y' });  // 예전 메모 한 칸을 첫 쪽지로 옮김
@@ -427,6 +436,41 @@ async function save() {
     else { dirty = true; msg('저장이 안 됐어요 (' + status + ').'); }
   } catch (e) { if (e.message !== '401') { dirty = true; msg('연결이 안 돼서 저장을 못 했어요. 다시 연결되면 저장해요.'); } }
   saving = false;
+}
+
+// 루틴: { t: 이름, d: [체크한 날 'YYYY-MM-DD'...] }
+// shortcut: 체크한 날을 끝없이 쌓음(1년에 루틴 하나당 약 4KB), 몇 년 쓰면 오래된 날 지우기
+function streak(r, now = new Date()) {
+  const has = new Set(r.d), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!has.has(ymd(d))) d.setDate(d.getDate() - 1);  // 오늘 아직 안 했으면 어제까지로 셈
+  let n = 0; while (has.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+console.assert(streak({ d: ['2026-12-20', '2026-12-21'] }, new Date(2026, 11, 22)) === 2
+  && streak({ d: ['2026-12-21', '2026-12-22', '2026-12-19'] }, new Date(2026, 11, 22)) === 2
+  && streak({ d: ['2026-12-20'] }, new Date(2026, 11, 22)) === 0 && streak({ d: ['2026-12-31', '2027-01-01'] }, new Date(2027, 0, 1)) === 2, 'streak');
+function rtToggle(r, day) { r.d = r.d.includes(day) ? r.d.filter(x => x !== day) : [...r.d, day]; change(); }
+function renderRoutines() {
+  const n = new Date(), today = ymd(n), mon = today.slice(0, 8);
+  const week = [...Array(7)].map((_, i) => new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6 + i));
+  const done = data.routines.filter(r => r.d.includes(today)).length;
+  $('#rtLeft').textContent = data.routines.length ? ` 오늘 ${done}/${data.routines.length}` : '';
+  $('#routines').replaceChildren(...data.routines.map(r => {
+    const s = streak(r), rate = Math.round(r.d.filter(x => x.startsWith(mon) && x <= today).length / n.getDate() * 100);
+    return el('li', { className: r.d.includes(today) ? 'done' : '' },
+      el('input', { type: 'checkbox', checked: r.d.includes(today), ariaLabel: r.t + ' 오늘 했음', onchange: () => rtToggle(r, today) }),
+      el('div', { className: 't' }, el('div', { textContent: r.t }),
+        el('div', { className: 'meta' }, s ? el('span', { className: 'streak', textContent: `🔥 ${s}일 연속` }) : '', el('span', { textContent: `이번 달 ${rate}%` }))),
+      el('div', { className: 'rtDays' }, ...week.map(d => el('button', { type: 'button', textContent: WD[d.getDay()],
+        className: r.d.includes(ymd(d)) ? 'on' : '', title: label(ymd(d)), ariaLabel: `${label(ymd(d))} ${r.t}`, ariaPressed: r.d.includes(ymd(d)),
+        onclick: () => rtToggle(r, ymd(d)) }))),
+      delBtn(() => {
+        const before = JSON.stringify(data.routines);
+        data.routines = data.routines.filter(x => x !== r); change();
+        msg(`'${r.t}' 루틴을 지웠어요.`, () => { data.routines = JSON.parse(before); change(); msg(); });
+      }));
+  }));
+  if (!data.routines.length) $('#routines').append(el('li', { className: 'empty', textContent: '매일 하고 싶은 일을 넣고 체크해 보세요. 연속 기록이 쌓여요.' }));
 }
 
 function delBtn(fn) { return el('button', { className: 'x', type: 'button', textContent: '×', ariaLabel: '삭제', onclick: fn }); }
@@ -532,6 +576,7 @@ function render() {
     }) }))));
 
   if (!$('#notes').contains(document.activeElement)) renderNotes();
+  renderRoutines();
 
   // 달력
   const y = view.getFullYear(), m = view.getMonth(), today = ymd(now);
@@ -586,6 +631,10 @@ $('#todoAdd').onsubmit = e => {
   data.todos.push({ t: f.t.value.trim(), d: false, due: f.due.value || (f.r.value ? ymd(new Date()) : ''), c, r: f.r.value });
   f.reset(); f.c.value = cat; change();
 };
+$('#rtAdd').onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  data.routines.push({ t: f.t.value.trim(), d: [] }); f.reset(); change();
+};
 $('#clearDone').onclick = () => todoEdit('완료한 일을 휴지통으로 옮겼어요.', () => toTrash(data.todos.filter(t => t.d && (!cat || t.c === cat))));
 $('#trashBtn').onclick = () => { $('#trashBox').hidden = !$('#trashBox').hidden; };
 $('#trashEmpty').onclick = () => todoEdit('휴지통을 비웠어요.', () => { data.trash = []; });
@@ -613,7 +662,8 @@ function tick() {
   if (!data) return;
   const ev = data.events.filter(e => e.d === today).length, td = data.todos.filter(t => !t.d && t.due && t.due <= today).length;
   const late = data.todos.filter(t => !t.d && t.due && t.due < today).length, hol = holName(today);
-  $('#sum').replaceChildren(...[hol && ['hot', '🎌 ' + hol], ['', `📅 오늘 일정 ${ev}`], ['', `☑ 오늘까지 할 일 ${td}`], late && ['hot', `⚠ 지난 할 일 ${late}`]]
+  $('#sum').replaceChildren(...[hol && ['hot', '🎌 ' + hol], ['', `📅 오늘 일정 ${ev}`], ['', `☑ 오늘까지 할 일 ${td}`], late && ['hot', `⚠ 지난 할 일 ${late}`],
+    data.routines.length && ['', `🔁 루틴 ${data.routines.filter(r => r.d.includes(today)).length}/${data.routines.length}`]]
     .filter(Boolean).map(([c, t]) => el('span', { className: c, textContent: t })));
 }
 tick(); setInterval(tick, 1000);

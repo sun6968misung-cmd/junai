@@ -26,7 +26,7 @@
   .pill:hover { transform: translateY(-1px); }
   header .pill { margin-left: auto; padding: 8px 14px; }
 
-  .hero { padding: 72px 0 56px; }
+  .hero { padding-top: 72px; padding-bottom: 56px; }
   .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); background: var(--card);
            border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; }
   .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2fbf71; }
@@ -69,7 +69,7 @@
 
   @media (max-width: 720px) {
     nav { display: none; }
-    .hero { padding: 48px 0 40px; }
+    .hero { padding-top: 48px; padding-bottom: 40px; }
     .feat { grid-template-columns: 1fr; padding: 26px; }
     .pts { grid-template-columns: 1fr; } .pts div + div { border-left: 0; border-top: 1px solid var(--line); }
   }

@@ -18,5 +18,6 @@
 ## 페이지
 - `index.html`: 첫 화면. 프로젝트를 늘리면 `#apps`의 `.grid`에 카드 추가
 - `daegyeong.html` + `daegyeong.json`: 대경선 시간표 (정차역 8곳, 타는 역 출발·내리는 역 도착)
+- `photo.html`: 사진 배경 제거(ISNet)·4배 업스케일(Swin2SR fp32), 브라우저 안에서만 처리. 모델은 Hugging Face에서 받음. BiRefNet은 이 PC 그래픽카드 WebGPU 한도(버퍼 16)에 걸려 못 씀
 - 시각표가 바뀌면 코레일 누리집 → 열차운임/시간표의 "대경선 전동열차 시각표" 엑셀을 받아
   `python -I tools/daegyeong.py <엑셀> daegyeong.json`

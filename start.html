@@ -68,6 +68,9 @@
   .tag { border-radius: 6px; padding: 1px 7px; font-size: 11.5px; font-weight: 700; }
   .late { color: var(--red); font-weight: 700; } .soon { color: var(--blue); font-weight: 700; }
   .todo-add { flex-direction: column; }
+  #trashBox { margin-top: 10px; padding-top: 6px; border-top: 1px dashed var(--line); }
+  .trashH { display: flex; align-items: center; gap: 6px; font-size: 13.5px; margin: 4px 0; } .trashH small { color: var(--mut); font-weight: 400; font-size: 12px; }
+  .trashH button { margin-left: auto; font-size: 12.5px; padding: 3px 10px; } #trash li { color: var(--mut); } #trash button { font-size: 12.5px; padding: 3px 10px; }
   .opts { display: flex; gap: 6px; flex: 1 1 100%; } .opts input, .opts select { flex: 1; min-width: 0; }
 
   .cal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
@@ -164,9 +167,10 @@
     <div class="wxHours" id="wxHours"></div>
   </section>
   <section class="w" id="wTodo">
-    <h2>☑ 할 일<small id="left"></small><button type="button" class="r" id="clearDone">완료 지우기</button></h2>
+    <h2>☑ 할 일<small id="left"></small><span class="r" style="display:flex;gap:6px"><button type="button" id="clearDone">완료 지우기</button><button type="button" id="trashBtn"></button></span></h2>
     <div class="chips" id="cats"></div>
     <ul id="todos"></ul>
+    <div id="trashBox" hidden><h3 class="trashH">🗑 휴지통 <small>지운 지 30일이 지나면 저절로 없어져요</small><button type="button" id="trashEmpty">비우기</button></h3><ul id="trash"></ul></div>
     <form class="add todo-add" id="todoAdd">
       <div class="opts"><input name="t" placeholder="할 일 추가" required aria-label="할 일"><button>추가</button></div>
       <div class="opts">
@@ -225,6 +229,7 @@ const label = s => { const d = new Date(s + 'T00:00'); return `${d.getMonth() + 
 
 let pw = localStorage.getItem('start-pw');
 let data = JSON.parse(localStorage.getItem('start-cache') || 'null');
+if (data) data.trash ||= [];  // 휴지통 생기기 전에 기기에 저장된 내용
 let timer = null, saving = false, dirty = false;
 const view = new Date(); view.setDate(1);
 let sel = ymd(new Date());
@@ -274,9 +279,14 @@ function dueLabel(s) {
 
 // 할 일을 바꾸기 전 모습을 기억해 두고 '되돌리기'로 복구
 function todoEdit(text, fn) {
-  const before = JSON.stringify(data.todos);
+  const before = JSON.stringify([data.todos, data.trash]);
   fn(); change();
-  msg(text, () => { data.todos = JSON.parse(before); change(); msg(); });
+  msg(text, () => { [data.todos, data.trash] = JSON.parse(before); change(); msg(); });
+}
+function toTrash(list) {
+  const today = ymd(new Date());
+  data.trash.unshift(...list.map(t => ({ ...t, del: today })));
+  data.todos = data.todos.filter(t => !list.includes(t));
 }
 
 // 메모 쪽지: 글자 칠 때는 다시 그리지 않음(커서 유지), 추가·삭제·색 바꿀 때만 renderNotes
@@ -324,7 +334,9 @@ async function api(method, body) {
 }
 
 function setData(j) {
-  data = { bookmarks: [], todos: [], notes: [], events: [], ...j };
+  data = { bookmarks: [], todos: [], notes: [], events: [], trash: [], ...j };
+  const old = ymd(new Date(Date.now() - 30 * 864e5));
+  data.trash = data.trash.filter(t => t.del > old);  // 30일 지난 것은 비움 (다음 저장 때 서버에도 반영)
   if (data.memo) data.notes.unshift({ t: data.memo, c: 'y' });  // 예전 메모 한 칸을 첫 쪽지로 옮김
   delete data.memo;
   cache(); render(); loadWx();
@@ -507,10 +519,17 @@ function render() {
       } }),
       el('div', { className: 't' }, el('div', { className: 'tx', textContent: t.t }), meta.childNodes.length ? meta : ''),
       el('button', { className: 'x', type: 'button', textContent: '✎', ariaLabel: '고치기', title: '고치기', onclick: () => { editTodo = t; render(); } }),
-      delBtn(() => todoEdit(`'${t.t}' 지웠어요.`, () => { data.todos = data.todos.filter(x => x !== t); })));
+      delBtn(() => todoEdit(`'${t.t}' 휴지통으로 옮겼어요.`, () => toTrash([t]))));
   }));
   if (!shown.length) $('#todos').append(el('li', { className: 'empty', textContent: '할 일이 없어요.' }));
   $('#clearDone').hidden = !shown.some(t => t.d);
+  $('#trashBtn').hidden = !data.trash.length; $('#trashBtn').textContent = '🗑 ' + data.trash.length;
+  if (!data.trash.length) $('#trashBox').hidden = true;
+  $('#trash').replaceChildren(...data.trash.map(t => el('li', {},
+    el('span', { className: 't', textContent: t.t }), el('span', { className: 'tm', textContent: label(t.del) + ' 지움' }),
+    el('button', { type: 'button', textContent: '복구', onclick: () => todoEdit(`'${t.t}' 되살렸어요.`, () => {
+      const { del, ...x } = t; data.trash = data.trash.filter(y => y !== t); data.todos.push(x);
+    }) }))));
 
   if (!$('#notes').contains(document.activeElement)) renderNotes();
 
@@ -567,7 +586,9 @@ $('#todoAdd').onsubmit = e => {
   data.todos.push({ t: f.t.value.trim(), d: false, due: f.due.value || (f.r.value ? ymd(new Date()) : ''), c, r: f.r.value });
   f.reset(); f.c.value = cat; change();
 };
-$('#clearDone').onclick = () => todoEdit('완료한 일을 지웠어요.', () => { data.todos = data.todos.filter(t => !t.d || (cat && t.c !== cat)); });
+$('#clearDone').onclick = () => todoEdit('완료한 일을 휴지통으로 옮겼어요.', () => toTrash(data.todos.filter(t => t.d && (!cat || t.c === cat))));
+$('#trashBtn').onclick = () => { $('#trashBox').hidden = !$('#trashBox').hidden; };
+$('#trashEmpty').onclick = () => todoEdit('휴지통을 비웠어요.', () => { data.trash = []; });
 $('#evAdd').onsubmit = e => {
   e.preventDefault(); const f = e.target;
   data.events.push({ d: sel, tm: f.tm.value, t: f.t.value.trim() }); f.reset(); change();

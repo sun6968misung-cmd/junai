@@ -122,6 +122,10 @@
   body.dark .ev { color: #bcd6ff; } body.dark .ev.td { background: rgba(255,200,60,.2); color: #ffdc8a; }
   body.dark #lock form, body.dark #bmAdd { background: #1b2333; }
   .note textarea, #msg { color: #1e2430; }
+  #brief { border: 0; width: min(420px, calc(100% - 24px)); max-height: calc(100% - 40px); overflow-y: auto; color: var(--ink); }
+  #brief::backdrop { background: rgba(8,20,40,.35); }
+  #brief h3 { font-size: 13px; color: var(--mut); margin: 14px 0 2px; }
+  #brief .hi { font-size: 20px; font-weight: 800; margin: 2px 0 6px; }
   #themePanel { position: fixed; top: 70px; right: 18px; z-index: 25; width: min(340px, calc(100% - 24px)); }
   #themePanel h3 { font-size: 13px; color: var(--mut); margin: 12px 0 6px; }
   .sw { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
@@ -141,7 +145,7 @@
 <main>
   <section class="w" id="wClock">
     <div><div id="clock"></div><div id="today"></div></div>
-    <div class="r"><a class="logo" href="./">jun<span>ai</span></a><button id="themeBtn" type="button">🎨 꾸미기</button><button id="lockBtn" type="button">잠금</button></div>
+    <div class="r"><a class="logo" href="./">jun<span>ai</span></a><button id="briefBtn" type="button">☀ 오늘</button><button id="themeBtn" type="button">🎨 꾸미기</button><button id="lockBtn" type="button">잠금</button></div>
   </section>
   <section class="w" id="wWeather">
     <h2>🌤 날씨<small id="wxPlace"></small><button type="button" class="r" id="wxEdit">지역 변경</button></h2>
@@ -187,6 +191,10 @@
   <h3>배경</h3><div class="sw" id="swBg"></div>
   <h3>카드</h3><div class="chips" id="swCard"></div>
 </section>
+<dialog class="w" id="brief" aria-labelledby="briefTitle">
+  <h2 id="briefTitle">☀ 오늘 요약<small id="briefDate"></small><button type="button" class="r x" id="briefClose" aria-label="닫기">×</button></h2>
+  <div id="briefBody"></div>
+</dialog>
 <nav id="dock" aria-label="즐겨찾기"></nav>
 <form class="add" id="bmAdd" hidden><input name="t" placeholder="이름" required aria-label="이름"><input name="u" placeholder="주소" required aria-label="주소"><button>추가</button></form>
 <div id="lock" hidden>
@@ -292,6 +300,32 @@ function setData(j) {
   if (data.memo) data.notes.unshift({ t: data.memo, c: 'y' });  // 예전 메모 한 칸을 첫 쪽지로 옮김
   delete data.memo;
   cache(); render(); loadWx();
+  if (localStorage.getItem('start-brief') !== ymd(new Date())) openBrief();  // 이 기기에서 하루 한 번
+}
+
+// 오늘 요약: 날씨·공휴일·오늘 일정·오늘까지 할 일·이번 주 D-Day를 한 장에
+function openBrief() {
+  localStorage.setItem('start-brief', ymd(new Date()));
+  if (!$('#brief').open) $('#brief').showModal();
+  renderBrief();
+}
+function renderBrief() {
+  if (!data || !$('#brief').open) return;
+  const n = new Date(), today = ymd(n), hr = n.getHours();
+  const week = ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() + 7));
+  const row = (a, b, cls = '') => el('li', {}, el('span', { className: 'tm ' + cls, textContent: a }), el('span', { className: 't', textContent: b }));
+  const list = (title, items, none) => [el('h3', { textContent: title }), el('ul', {}, ...(items.length ? items : [el('li', { className: 'empty', textContent: none })]))];
+  const ev = data.events.filter(e => e.d === today).sort((a, b) => (a.tm || '').localeCompare(b.tm || ''));
+  const td = data.todos.filter(t => !t.d && t.due && t.due <= today).sort((a, b) => a.due.localeCompare(b.due));
+  const dd = data.events.filter(e => e.d > today && e.d <= week).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4);
+  $('#briefDate').textContent = ' ' + label(today);
+  $('#briefBody').replaceChildren(
+    el('div', { className: 'hi', textContent: hr < 5 ? '늦은 밤이에요 🌙' : hr < 12 ? '좋은 아침이에요!' : hr < 18 ? '좋은 오후예요!' : '오늘 하루 수고했어요!' }),
+    holName(today) ? el('div', { className: 'late', textContent: '🎌 ' + holName(today) }) : '',
+    el('div', { className: 'wxD', textContent: wxSum || '날씨를 불러오는 중…' }),
+    ...list('📅 오늘 일정', ev.map(e => row(e.tm || '종일', e.t)), '오늘 일정은 없어요.'),
+    ...list('☑ 오늘까지 할 일', td.map(t => row(t.due < today ? '지남' : '오늘', t.t, t.due < today ? 'late' : 'soon')), '오늘까지 할 일은 없어요.'),
+    ...(dd.length ? list('🚩 이번 주', dd.map(e => row('D-' + Math.round((new Date(e.d + 'T00:00') - new Date(today + 'T00:00')) / 864e5), e.t, 'soon')), '') : []));
 }
 
 // 날씨: Open-Meteo (무료, 키 없음). 지역은 data.place에 저장돼 기기끼리 같이 바뀜
@@ -300,7 +334,7 @@ const WX = [[0, '☀️', '맑음'], [1, '🌤️', '대체로 맑음'], [2, '�
             [67, '🌧️', '비'], [77, '🌨️', '눈'], [82, '🌦️', '소나기'], [86, '🌨️', '눈 소나기'], [99, '⛈️', '뇌우']];
 const wx = (c, day = 1) => { const w = WX.find(([n]) => c <= n) || WX.at(-1); return c <= 1 && !day ? [c, '🌙', w[2]] : w; };
 console.assert(wx(45)[2] === '안개' && wx(61)[2] === '비' && wx(95)[2] === '뇌우' && wx(0)[2] === '맑음', 'wx');
-let wxKey = '';
+let wxKey = '', wxSum = '';  // wxSum: 오늘 요약에 쓸 날씨 한 줄
 async function loadWx(force) {
   const p = (data && data.place) || HOME, key = p.lat + ',' + p.lon;
   $('#wxPlace').textContent = p.n;
@@ -316,11 +350,15 @@ async function loadWx(force) {
     $('#wxNow').replaceChildren(el('span', { className: 'wxIcon', textContent: ic }), el('div', {},
       el('div', { className: 'wxT', textContent: R(c.temperature_2m) + '°' }),
       el('div', { className: 'wxD', textContent: `${tx} · 최고 ${R(j.daily.temperature_2m_max[0])}° 최저 ${R(j.daily.temperature_2m_min[0])}° · 체감 ${R(c.apparent_temperature)}°` })));
+    const rain = Math.max(0, ...h.time.map((t, i) => i).filter(i => h.time[i].slice(0, 10) === c.time.slice(0, 10) && h.time[i] >= c.time.slice(0, 13))
+      .map(i => h.precipitation_probability[i]));
+    wxSum = `${ic} ${tx} · 최고 ${R(j.daily.temperature_2m_max[0])}° 최저 ${R(j.daily.temperature_2m_min[0])}°` + (rain >= 30 ? ` · ☂ 비 올 확률 ${rain}%` : '');
+    renderBrief();
     const hrs = h.time.map((t, i) => i).filter(i => h.time[i].slice(0, 13) > c.time.slice(0, 13)).slice(0, 8);
     $('#wxHours').replaceChildren(...hrs.map(i => el('div', {}, +h.time[i].slice(11, 13) + '시',
       el('b', { textContent: wx(h.weather_code[i], h.is_day[i])[1] }), R(h.temperature_2m[i]) + '°',
       el('small', { textContent: h.precipitation_probability[i] >= 30 ? '☂' + h.precipitation_probability[i] + '%' : '' }))));
-  } catch { wxKey = ''; $('#wxNow').replaceChildren(el('span', { className: 'empty', textContent: '날씨를 불러오지 못했어요.' })); $('#wxHours').replaceChildren(); }
+  } catch { wxKey = ''; wxSum = ''; $('#wxNow').replaceChildren(el('span', { className: 'empty', textContent: '날씨를 불러오지 못했어요.' })); $('#wxHours').replaceChildren(); }
 }
 // shortcut: 국내(KR)만 찾음, 해외 지역이 필요하면 countryCode 빼기
 async function findPlace(q) {
@@ -516,6 +554,8 @@ $('#wxForm').onsubmit = async e => {
 setInterval(() => loadWx(true), 30 * 60e3);
 $('#next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
 $('#themeBtn').onclick = () => { if (!data) return; $('#themePanel').hidden = !$('#themePanel').hidden; applyTheme(); };
+$('#briefBtn').onclick = () => { if (data) openBrief(); };
+$('#briefClose').onclick = () => $('#brief').close();
 $('#themeClose').onclick = () => { $('#themePanel').hidden = true; };
 $('#lockBtn').onclick = () => { localStorage.removeItem('start-pw'); localStorage.removeItem('start-cache'); location.reload(); };
 $('#lockForm').onsubmit = async e => {

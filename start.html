@@ -141,8 +141,9 @@
   #brief::backdrop { background: rgba(8,20,40,.35); }
   #brief h3 { font-size: 13px; color: var(--mut); margin: 14px 0 2px; }
   #brief .hi { font-size: 20px; font-weight: 800; margin: 2px 0 6px; }
-  #themePanel { position: fixed; top: 70px; right: 18px; z-index: 25; width: min(340px, calc(100% - 24px)); }
-  #themePanel h3 { font-size: 13px; color: var(--mut); margin: 12px 0 6px; }
+  #themePanel, #bakPanel { position: fixed; top: 70px; right: 18px; z-index: 25; width: min(340px, calc(100% - 24px)); }
+  #bakPanel p { font-size: 13px; color: var(--mut); margin: 4px 0 8px; } #bakPanel .add { flex-wrap: wrap; }
+  #themePanel h3, #bakPanel h3 { font-size: 13px; color: var(--mut); margin: 12px 0 6px; }
   .sw { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   .sw button { padding: 0; border: 0; background: none; font-size: 11.5px; color: var(--ink); text-align: center; }
   .sw i { display: block; height: 34px; border-radius: 10px; margin-bottom: 3px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
@@ -161,7 +162,7 @@
   <section class="w" id="wClock">
     <div><div id="hello"></div><div id="clock"></div><div id="today"></div><div id="sum"></div></div>
     <div id="dayBar"><i></i></div>
-    <div class="r"><button id="briefBtn" type="button">☀ 오늘</button><button id="themeBtn" type="button">🎨 꾸미기</button><button id="lockBtn" type="button">잠금</button></div>
+    <div class="r"><button id="briefBtn" type="button">☀ 오늘</button><button id="themeBtn" type="button">🎨 꾸미기</button><button id="bakBtn" type="button">💾 백업</button><button id="lockBtn" type="button">잠금</button></div>
   </section>
   <section class="w" id="wWeather">
     <h2>🌤 날씨<small id="wxPlace"></small><button type="button" class="r" id="wxEdit">지역 변경</button></h2>
@@ -208,6 +209,16 @@
     <ul id="upcoming"></ul>
   </section>
 </main>
+<section class="w" id="bakPanel" hidden>
+  <h2>💾 백업<button type="button" class="r x" id="bakClose" aria-label="닫기">×</button></h2>
+  <h3>파일로</h3>
+  <p>할 일·일정·메모·루틴·즐겨찾기·꾸미기를 모두 파일 하나로 받아 둡니다.</p>
+  <div class="add"><button type="button" class="dark" id="bakDown">내려받기</button><button type="button" id="bakUp">파일에서 되살리기</button>
+    <input type="file" id="bakFile" accept=".json,application/json" hidden></div>
+  <h3>이 기기에 저절로 남긴 사본</h3>
+  <p>하루 처음 열 때마다 한 벌씩, 최근 5일치를 이 기기에 둡니다.</p>
+  <ul id="bakList"></ul>
+</section>
 <section class="w" id="themePanel" hidden>
   <h2>🎨 화면 꾸미기<button type="button" class="r x" id="themeClose" aria-label="닫기">×</button></h2>
   <h3>배경</h3><div class="sw" id="swBg"></div>
@@ -322,7 +333,9 @@ function renderNotes() {
   if (!data.notes.length) $('#notes').append(el('div', { className: 'empty', textContent: '+ 쪽지로 메모를 붙여 보세요.' }));
 }
 
+let msgT;
 function msg(t, undo) {
+  clearTimeout(msgT); if (undo) msgT = setTimeout(() => msg(), 8000);  // 되돌리기 알림은 8초 뒤 닫힘
   $('#msg').replaceChildren(t || '');
   if (undo) $('#msg').append(el('button', { type: 'button', textContent: '되돌리기', onclick: undo }));
   $('#msg').hidden = !t;
@@ -419,7 +432,7 @@ async function findPlace(q) {
 }
 
 async function load() {
-  try { const { status, j } = await api('GET'); if (status === 200) { setData(j); msg(); } }
+  try { const { status, j } = await api('GET'); if (status === 200) { setData(j); snap(); msg(); } }
   catch (e) { if (e.message !== '401') { if (!data) setData({}); msg('연결이 안 돼서 마지막으로 받은 내용을 보여 줘요.'); } }
 }
 
@@ -431,7 +444,7 @@ async function save() {
   saving = true; dirty = false;
   try {
     const { status, j } = await api('PUT', data);
-    if (status === 200) { data.rev = j.rev; cache(); msg(); }
+    if (status === 200) { data.rev = j.rev; cache(); if (!$('#msg button')) msg(); }  // '되돌리기' 알림은 남겨 둠
     else if (status === 409) { setData(j); msg('다른 기기에서 먼저 바뀌어서 최신 내용을 불러왔어요. 방금 고친 것은 다시 해 주세요.'); }
     else { dirty = true; msg('저장이 안 됐어요 (' + status + ').'); }
   } catch (e) { if (e.message !== '401') { dirty = true; msg('연결이 안 돼서 저장을 못 했어요. 다시 연결되면 저장해요.'); } }
@@ -471,6 +484,29 @@ function renderRoutines() {
       }));
   }));
   if (!data.routines.length) $('#routines').append(el('li', { className: 'empty', textContent: '매일 하고 싶은 일을 넣고 체크해 보세요. 연속 기록이 쌓여요.' }));
+}
+
+// 백업: 하루 처음 서버에서 받았을 때 이 기기에 한 벌 (최근 5일), 파일로 내려받기·되살리기
+const okBak = j => !!j && typeof j === 'object' && !Array.isArray(j) && ['todos', 'events', 'notes', 'bookmarks'].every(k => j[k] === undefined || Array.isArray(j[k]));
+console.assert(okBak({ todos: [] }) && !okBak({ todos: 1 }) && !okBak([]) && !okBak(null), 'okBak');
+const baks = () => JSON.parse(localStorage.getItem('start-bak') || '[]');
+function snap() {
+  const b = baks(), today = ymd(new Date()), { rev, ...j } = data;
+  if (b[0]?.at === today) return;
+  b.unshift({ at: today, j });
+  try { localStorage.setItem('start-bak', JSON.stringify(b.slice(0, 5))); } catch { }  // 기기 저장 공간이 차면 사본은 건너뜀
+}
+function restore(j, text) {
+  const before = JSON.parse(JSON.stringify(data)), rev = data.rev;
+  setData(j); data.rev = rev; change();  // rev는 지금 것으로 두어야 서버가 덮어쓰기를 받아 줌
+  msg(text, () => { const r = data.rev; setData(before); data.rev = r; change(); msg(); });
+}
+function renderBak() {
+  const b = baks(), cnt = j => (j.todos || []).length + (j.events || []).length + (j.notes || []).length;
+  $('#bakList').replaceChildren(...b.map(x => el('li', {},
+    el('span', { className: 't', textContent: label(x.at) }), el('span', { className: 'tm', textContent: `항목 ${cnt(x.j)}개` }),
+    el('button', { type: 'button', textContent: '되살리기', onclick: () => restore(x.j, `${label(x.at)} 사본으로 되살렸어요.`) }))));
+  if (!b.length) $('#bakList').append(el('li', { className: 'empty', textContent: '아직 없어요. 서버에서 내용을 받으면 생겨요.' }));
 }
 
 function delBtn(fn) { return el('button', { className: 'x', type: 'button', textContent: '×', ariaLabel: '삭제', onclick: fn }); }
@@ -682,11 +718,26 @@ $('#wxForm').onsubmit = async e => {
 };
 setInterval(() => loadWx(true), 30 * 60e3);
 $('#next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
-$('#themeBtn').onclick = () => { if (!data) return; $('#themePanel').hidden = !$('#themePanel').hidden; applyTheme(); };
+$('#themeBtn').onclick = () => { if (!data) return; $('#bakPanel').hidden = true; $('#themePanel').hidden = !$('#themePanel').hidden; applyTheme(); };
 $('#briefBtn').onclick = () => { if (data) openBrief(); };
 $('#briefClose').onclick = () => $('#brief').close();
 $('#themeClose').onclick = () => { $('#themePanel').hidden = true; };
-$('#lockBtn').onclick = () => { localStorage.removeItem('start-pw'); localStorage.removeItem('start-cache'); location.reload(); };
+$('#lockBtn').onclick = () => { ['start-pw', 'start-cache', 'start-bak'].forEach(k => localStorage.removeItem(k)); location.reload(); };
+$('#bakBtn').onclick = () => { if (!data) return; $('#themePanel').hidden = true; $('#bakPanel').hidden = !$('#bakPanel').hidden; renderBak(); };
+$('#bakClose').onclick = () => { $('#bakPanel').hidden = true; };
+$('#bakDown').onclick = () => {
+  const { rev, ...j } = data, a = el('a', { download: `junai-start-${ymd(new Date())}.json`,
+    href: URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })) });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#bakUp').onclick = () => $('#bakFile').click();
+$('#bakFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  let j; try { j = JSON.parse(await file.text()); } catch { j = null; }
+  if (!okBak(j)) { msg('시작 페이지 백업 파일이 아니에요.'); return; }
+  restore(j, `${file.name} 내용으로 되살렸어요.`);
+};
 $('#lockForm').onsubmit = async e => {
   e.preventDefault(); pw = e.target.pw.value.trim(); e.target.reset();
   localStorage.setItem('start-pw', pw); $('#lock').hidden = true; await load();

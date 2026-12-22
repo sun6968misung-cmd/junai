@@ -49,9 +49,10 @@ def convert(path):
         head = {r[0]: r for r in rows if r.get(0) in ('시발역', '종착역', '열차번호')}
         body = rows[[i for i, r in enumerate(rows) if r.get(0) == '열차번호'][0] + 1:]
         stations, times = [], []  # times[역] = [(도착, 출발) 열마다]
-        for i in range(0, len(body) - 1, 2):
-            arr, dep = body[i], body[i + 1]
-            if not arr.get(0):
+        pairs = [(body[i], body[i + 1]) for i in range(0, len(body) - 1, 2) if body[i].get(0)]
+        for k, (arr, dep) in enumerate(pairs):
+            # 도착 칸이 빈 중간 역(가천·고모·지천·신동·연화·약목)은 통과만 하는 역
+            if 0 < k < len(pairs) - 1 and not any(v for c, v in arr.items() if c > 0):
                 continue
             stations.append(arr[0])
             times.append((arr, dep))
@@ -74,4 +75,5 @@ if __name__ == '__main__':
     with open(sys.argv[2], 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
     for k, v in data.items():
+        assert len(v['stations']) == 8, (k, v['stations'])
         print(k, len(v['trains']), '편', ' → '.join(v['stations']))

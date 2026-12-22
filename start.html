@@ -210,7 +210,7 @@ $('#prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
 $('#next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
 $('#lockBtn').onclick = () => { localStorage.removeItem('start-pw'); localStorage.removeItem('start-cache'); location.reload(); };
 $('#lockForm').onsubmit = async e => {
-  e.preventDefault(); pw = e.target.pw.value; e.target.reset();
+  e.preventDefault(); pw = e.target.pw.value.trim(); e.target.reset();
   localStorage.setItem('start-pw', pw); $('#lock').hidden = true; await load();
 };
 // 다른 기기에서 고친 것을 돌아올 때 받아 오기, 못 올린 것은 다시 올리기

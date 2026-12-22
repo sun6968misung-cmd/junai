@@ -1,0 +1,7 @@
+name = "junai-start"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "a54dd6479a61468c802338759d1e3d7d"

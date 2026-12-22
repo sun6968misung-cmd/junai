@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>시작 페이지 · junai</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root { --bg: #f6f6f3; --ink: #15171b; --mut: #6b6f78; --line: #e6e5df; --card: #fff; --hl: #c9f25c; --soft: #eaf1fb; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+         background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  a { color: inherit; text-decoration: none; }
+  header { display: flex; align-items: center; gap: 12px; max-width: 1040px; margin: 0 auto; padding: 16px 20px 4px; }
+  .logo { font-weight: 800; font-size: 19px; } .logo span { background: var(--hl); padding: 0 4px; border-radius: 4px; }
+  #today { color: var(--mut); font-size: 14px; }
+  header button { margin-left: auto; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  button.dark { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 700; }
+  input, textarea { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff; min-width: 0; }
+  #msg { max-width: 1000px; margin: 8px auto 0; padding: 10px 14px; border-radius: 12px; background: #fff4d6; font-size: 14px; }
+  main { max-width: 1040px; margin: 0 auto; padding: 12px 20px 40px; display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; min-width: 0; }
+  .box h2 { font-size: 16px; margin: 0 0 12px; }
+  .add { display: flex; gap: 6px; margin-top: 10px; } .add input { flex: 1; } .add input[type=time] { flex: none; width: 110px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  li:last-child { border: 0; } li .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li.done .t { text-decoration: line-through; color: var(--mut); }
+  .x { border: 0; background: none; color: var(--mut); padding: 2px 6px; font-size: 16px; }
+  .empty { color: var(--mut); font-size: 14px; padding: 6px 2px; }
+  .bms { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bm { display: inline-flex; align-items: center; background: var(--soft); border-radius: 999px; padding: 2px 2px 2px 12px; font-size: 14px; font-weight: 600; }
+  .bm a { padding: 6px 0; } .bm .x { font-size: 14px; }
+  textarea { width: 100%; min-height: 220px; resize: vertical; line-height: 1.6; }
+  .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .cal-head b { flex: 1; text-align: center; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+  .cal .wd { font-size: 12px; color: var(--mut); padding: 4px 0; }
+  .cal button { border: 0; border-radius: 10px; padding: 8px 0 12px; position: relative; background: none; font-size: 14px; }
+  .cal button.today { outline: 2px solid var(--hl); }
+  .cal button.sel { background: var(--ink); color: #fff; }
+  .cal button.has::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #2f7be0; }
+  .cal .sun { color: #d0453a; } .cal .sel.sun { color: #fff; }
+  h3 { font-size: 14px; margin: 16px 0 4px; color: var(--mut); }
+  .tm { color: var(--mut); font-size: 13px; white-space: nowrap; }
+  #lock { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; padding: 20px; }
+  #lock form { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; width: 100%; max-width: 360px; display: grid; gap: 10px; }
+  #lock p { margin: 0; color: var(--mut); font-size: 14px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="./">jun<span>ai</span></a>
+  <span id="today"></span>
+  <button id="lockBtn" type="button">잠금</button>
+</header>
+<div id="msg" hidden role="status"></div>
+<main>
+  <section class="box">
+    <h2>즐겨찾기</h2>
+    <div class="bms" id="bms"></div>
+    <form class="add" id="bmAdd"><input name="t" placeholder="이름" required aria-label="이름"><input name="u" placeholder="주소" required aria-label="주소"><button>추가</button></form>
+  </section>
+  <section class="box">
+    <h2>할 일</h2>
+    <ul id="todos"></ul>
+    <form class="add" id="todoAdd"><input name="t" placeholder="할 일 추가" required aria-label="할 일"><button>추가</button></form>
+  </section>
+  <section class="box">
+    <h2>일정</h2>
+    <div class="cal-head"><button type="button" id="prev" aria-label="이전 달">‹</button><b id="month"></b><button type="button" id="next" aria-label="다음 달">›</button></div>
+    <div class="cal" id="cal"></div>
+    <h3 id="selTitle"></h3>
+    <ul id="dayEvents"></ul>
+    <form class="add" id="evAdd"><input type="time" name="tm" aria-label="시각(선택)"><input name="t" placeholder="일정 추가" required aria-label="일정"><button>추가</button></form>
+    <h3>다가오는 일정</h3>
+    <ul id="upcoming"></ul>
+  </section>
+  <section class="box">
+    <h2>메모</h2>
+    <textarea id="memo" placeholder="자유롭게 적으세요. 입력을 멈추면 저장돼요." aria-label="메모"></textarea>
+  </section>
+</main>
+<div id="lock" hidden>
+  <form id="lockForm">
+    <b>시작 페이지</b>
+    <p id="lockMsg">비밀번호를 넣어 주세요. 이 기기에 기억해 둡니다.</p>
+    <input type="password" name="pw" required autocomplete="current-password" aria-label="비밀번호">
+    <button class="dark">열기</button>
+  </form>
+</div>
+<script>
+const API = 'https://junai-start.sun6968misung.workers.dev';
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const WD = '일월화수목금토';
+const label = s => { const d = new Date(s + 'T00:00'); return `${d.getMonth() + 1}/${d.getDate()} (${WD[d.getDay()]})`; };
+
+let pw = localStorage.getItem('start-pw');
+let data = JSON.parse(localStorage.getItem('start-cache') || 'null');
+let timer = null, saving = false, dirty = false;
+const view = new Date(); view.setDate(1);
+let sel = ymd(new Date());
+
+function msg(t) { $('#msg').textContent = t || ''; $('#msg').hidden = !t; }
+function cache() { localStorage.setItem('start-cache', JSON.stringify(data)); }
+
+function lock(text) {
+  pw = null; localStorage.removeItem('start-pw');
+  if (text) $('#lockMsg').textContent = text;
+  $('#lock').hidden = false; $('#lockForm').pw.focus();
+}
+
+async function api(method, body) {
+  const r = await fetch(API, { method, headers: { Authorization: 'Bearer ' + pw, 'Content-Type': 'application/json' },
+                               body: body && JSON.stringify(body) });
+  if (r.status === 401) { lock('비밀번호가 맞지 않아요.'); throw new Error('401'); }
+  return { status: r.status, j: await r.json() };
+}
+
+function setData(j) { data = { bookmarks: [], todos: [], memo: '', events: [], ...j }; cache(); render(); }
+
+async function load() {
+  try { const { status, j } = await api('GET'); if (status === 200) { setData(j); msg(); } }
+  catch (e) { if (e.message !== '401') { if (!data) setData({}); msg('연결이 안 돼서 마지막으로 받은 내용을 보여 줘요.'); } }
+}
+
+// 고칠 때마다 화면·기기 캐시는 바로, 서버는 입력이 멈추면 저장
+function change() { cache(); render(); dirty = true; clearTimeout(timer); timer = setTimeout(save, 700); }
+
+async function save() {
+  if (saving) { timer = setTimeout(save, 300); return; }
+  saving = true; dirty = false;
+  try {
+    const { status, j } = await api('PUT', data);
+    if (status === 200) { data.rev = j.rev; cache(); msg(); }
+    else if (status === 409) { setData(j); msg('다른 기기에서 먼저 바뀌어서 최신 내용을 불러왔어요. 방금 고친 것은 다시 해 주세요.'); }
+    else { dirty = true; msg('저장이 안 됐어요 (' + status + ').'); }
+  } catch (e) { if (e.message !== '401') { dirty = true; msg('연결이 안 돼서 저장을 못 했어요. 다시 연결되면 저장해요.'); } }
+  saving = false;
+}
+
+function delBtn(fn) { return el('button', { className: 'x', type: 'button', textContent: '×', ariaLabel: '삭제', onclick: fn }); }
+
+function render() {
+  const now = new Date();
+  $('#today').textContent = `${now.getMonth() + 1}월 ${now.getDate()}일 ${WD[now.getDay()]}요일`;
+  if (!data) return;
+
+  $('#bms').replaceChildren(...data.bookmarks.map(b => el('span', { className: 'bm' },
+    el('a', { href: b.u, textContent: b.t, rel: 'noopener' }),
+    delBtn(() => { data.bookmarks = data.bookmarks.filter(x => x !== b); change(); }))));
+  if (!data.bookmarks.length) $('#bms').append(el('span', { className: 'empty', textContent: '자주 가는 곳을 추가해 보세요.' }));
+
+  $('#todos').replaceChildren(...data.todos.map(t => el('li', { className: t.d ? 'done' : '' },
+    el('input', { type: 'checkbox', checked: t.d, ariaLabel: '완료', onchange: e => { t.d = e.target.checked; change(); } }),
+    el('span', { className: 't', textContent: t.t }),
+    delBtn(() => { data.todos = data.todos.filter(x => x !== t); change(); }))));
+  if (!data.todos.length) $('#todos').append(el('li', { className: 'empty', textContent: '할 일이 없어요.' }));
+
+  if (document.activeElement !== $('#memo')) $('#memo').value = data.memo;
+
+  // 달력
+  const y = view.getFullYear(), m = view.getMonth(), today = ymd(now);
+  $('#month').textContent = `${y}년 ${m + 1}월`;
+  const days = new Set(data.events.map(e => e.d));
+  const cells = [...WD].map(w => el('div', { className: 'wd', textContent: w }));
+  for (let i = 0; i < view.getDay(); i++) cells.push(el('div'));
+  const last = new Date(y, m + 1, 0).getDate();
+  for (let d = 1; d <= last; d++) {
+    const s = `${y}-${pad(m + 1)}-${pad(d)}`;
+    const cls = [s === today && 'today', s === sel && 'sel', days.has(s) && 'has', new Date(y, m, d).getDay() === 0 && 'sun'].filter(Boolean).join(' ');
+    cells.push(el('button', { type: 'button', className: cls, textContent: d, onclick: () => { sel = s; render(); } }));
+  }
+  $('#cal').replaceChildren(...cells);
+
+  const byTime = (a, b) => (a.d + (a.tm || '')).localeCompare(b.d + (b.tm || ''));
+  const evItem = e => el('li', {},
+    el('span', { className: 'tm', textContent: e.tm || '종일' }), el('span', { className: 't', textContent: e.t }),
+    delBtn(() => { data.events = data.events.filter(x => x !== e); change(); }));
+  $('#selTitle').textContent = label(sel) + (sel === today ? ' · 오늘' : '');
+  const dayEv = data.events.filter(e => e.d === sel).sort(byTime);
+  $('#dayEvents').replaceChildren(...dayEv.map(evItem));
+  if (!dayEv.length) $('#dayEvents').append(el('li', { className: 'empty', textContent: '일정이 없어요.' }));
+
+  const up = data.events.filter(e => e.d >= today).sort(byTime).slice(0, 5);
+  $('#upcoming').replaceChildren(...up.map(e => el('li', {},
+    el('span', { className: 'tm', textContent: label(e.d) + (e.tm ? ' ' + e.tm : '') }), el('span', { className: 't', textContent: e.t }))));
+  if (!up.length) $('#upcoming').append(el('li', { className: 'empty', textContent: '다가오는 일정이 없어요.' }));
+}
+
+$('#bmAdd').onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  let u = f.u.value.trim(); if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try { if (!/^https?:$/.test(new URL(u).protocol)) throw 0; } catch { msg('주소가 올바르지 않아요.'); return; }
+  data.bookmarks.push({ t: f.t.value.trim(), u }); f.reset(); change();
+};
+$('#todoAdd').onsubmit = e => { e.preventDefault(); data.todos.push({ t: e.target.t.value.trim(), d: false }); e.target.reset(); change(); };
+$('#evAdd').onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  data.events.push({ d: sel, tm: f.tm.value, t: f.t.value.trim() }); f.reset(); change();
+};
+$('#memo').oninput = e => { data.memo = e.target.value; change(); };
+$('#prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
+$('#next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+$('#lockBtn').onclick = () => { localStorage.removeItem('start-pw'); localStorage.removeItem('start-cache'); location.reload(); };
+$('#lockForm').onsubmit = async e => {
+  e.preventDefault(); pw = e.target.pw.value; e.target.reset();
+  localStorage.setItem('start-pw', pw); $('#lock').hidden = true; await load();
+};
+// 다른 기기에서 고친 것을 돌아올 때 받아 오기, 못 올린 것은 다시 올리기
+document.addEventListener('visibilitychange', () => { if (!pw || document.hidden) return; dirty ? save() : load(); });
+addEventListener('online', () => { if (pw && dirty) save(); });
+
+render();
+if (pw) load(); else lock();
+</script>
+</body>
+</html>

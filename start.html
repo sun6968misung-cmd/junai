@@ -106,6 +106,13 @@
   #bmAdd { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 11; width: min(420px, calc(100% - 24px));
            background: #fff; border-radius: 16px; padding: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.25); margin: 0; }
 
+  #calc { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 11; width: 264px; padding: 14px; }
+  .cd { text-align: right; padding: 2px 6px 10px; } .cd small { display: block; color: var(--mut); min-height: 1.3em; font-size: 13px; }
+  .cd b { display: block; font-size: 32px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.2; }
+  .ck { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .ck button { height: 46px; border-radius: 12px; font-size: 18px; padding: 0; }
+  .ck .op { background: var(--soft); color: var(--blue); font-weight: 700; } .ck .eq { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .ck .zero { grid-column: span 2; }
   #lock { position: fixed; inset: 0; z-index: 30; background: var(--bgimg, linear-gradient(160deg, #143257, #2a64a0 45%, #8dbde3)); display: grid; place-items: center; padding: 20px; }
   #lock form { background: #fff; border-radius: 18px; padding: 24px; width: 100%; max-width: 360px; display: grid; gap: 10px; }
   #lock p { margin: 0; color: var(--mut); font-size: 14px; }
@@ -187,6 +194,10 @@
   <h3>카드</h3><div class="chips" id="swCard"></div>
 </section>
 <nav id="dock" aria-label="즐겨찾기"></nav>
+<section class="w" id="calc" hidden aria-label="계산기">
+  <div class="cd"><small id="calcExp"></small><b id="calcOut">0</b></div>
+  <div class="ck" id="calcKeys"></div>
+</section>
 <form class="add" id="bmAdd" hidden><input name="t" placeholder="이름" required aria-label="이름"><input name="u" placeholder="주소" required aria-label="주소"><button>추가</button></form>
 <div id="lock" hidden>
   <form id="lockForm">
@@ -385,7 +396,8 @@ function render() {
         el('span', { className: 'nm', textContent: b.t })),
       editing ? delBtn(() => { data.bookmarks = data.bookmarks.filter(x => x !== b); change(); }) : '')),
     ...(data.bookmarks.length ? [el('span', { className: 'sep' })] : []),
-    tool('+', '추가', () => { const f = $('#bmAdd'); f.hidden = !f.hidden; if (!f.hidden) f.t.focus(); }),
+    tool('🧮', '계산기', () => { $('#calc').hidden = !$('#calc').hidden; $('#bmAdd').hidden = true; }),
+    tool('+', '추가', () => { const f = $('#bmAdd'); f.hidden = !f.hidden; $('#calc').hidden = true; if (!f.hidden) f.t.focus(); }),
     ...(data.bookmarks.length ? [tool(editing ? '✓' : '✎', editing ? '완료' : '편집', () => { editing = !editing; render(); })] : []));
 
   const cats = [...new Set(data.todos.map(t => t.c).filter(Boolean))];
@@ -502,6 +514,42 @@ setInterval(() => loadWx(true), 30 * 60e3);
 $('#next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
 $('#themeBtn').onclick = () => { if (!data) return; $('#themePanel').hidden = !$('#themePanel').hidden; applyTheme(); };
 $('#themeClose').onclick = () => { $('#themePanel').hidden = true; };
+// 계산기: 휴대폰 계산기처럼 누를 때마다 바로 계산 (저장 안 함)
+const OPS = { '+': (a, b) => a + b, '−': (a, b) => a - b, '×': (a, b) => a * b, '÷': (a, b) => a / b };
+const fix = x => +x.toPrecision(12);  // 0.1+0.2 같은 소수 오차 정리
+const fmt = v => { const [i, f] = String(v).split('.'); return (i === '-' ? '-' : Number(i).toLocaleString('ko-KR')) + (f !== undefined ? '.' + f : ''); };
+let cAcc = null, cOp = null, cCur = '', cFresh = false;
+function calcKey(k) {
+  let err = '';
+  if (/^\d$/.test(k) || k === '.') {
+    if (cFresh) { cCur = ''; cFresh = false; }
+    if (k === '.') { if (!cCur.includes('.')) cCur = (cCur || '0') + '.'; }
+    else if (cCur.replace(/\D/g, '').length < 15) cCur = cCur === '0' ? k : cCur + k;
+  } else if (k === 'C') { cAcc = cOp = null; cCur = ''; cFresh = false; }
+  else if (k === '⌫') { if (!cFresh) cCur = cCur.slice(0, -1); }
+  else if (k === '%') { if (cCur) cCur = String(fix(+cCur / 100)); }
+  else if (k === '=') { if (cOp && cCur !== '') { cCur = String(fix(OPS[cOp](cAcc, +cCur))); cAcc = cOp = null; cFresh = true; } }
+  else if (OPS[k]) {
+    if (cCur !== '') cAcc = cOp && cAcc !== null ? fix(OPS[cOp](cAcc, +cCur)) : +cCur;
+    else if (cAcc === null) cAcc = 0;
+    cOp = k; cCur = ''; cFresh = false;
+  }
+  if (!isFinite(+cCur) || !isFinite(cAcc ?? 0)) { err = '0으로 나눌 수 없어요'; cAcc = cOp = null; cCur = ''; cFresh = false; }
+  $('#calcExp').textContent = cOp ? `${fmt(cAcc)} ${cOp}` : '';
+  $('#calcOut').textContent = err || fmt(cCur !== '' ? cCur : cAcc ?? 0);
+}
+$('#calcKeys').append(...['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', '.', '='].map(k =>
+  el('button', { type: 'button', textContent: k, className: k === '=' ? 'eq' : OPS[k] ? 'op' : k === '0' ? 'zero' : '', onclick: () => calcKey(k) })));
+for (const [keys, want] of [['12+3=', '15'], ['0.1+0.2=', '0.3'], ['2+3×4=', '20'], ['5÷0=', '0으로 나눌 수 없어요'], ['50%', '0.5'], ['1234567', '1,234,567']]) {
+  calcKey('C'); [...keys].forEach(calcKey); console.assert($('#calcOut').textContent === want, 'calc', keys, $('#calcOut').textContent);
+}
+calcKey('C');
+addEventListener('keydown', e => {
+  if ($('#calc').hidden || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const k = { '*': '×', '/': '÷', '-': '−', Enter: '=', Backspace: '⌫', Delete: 'C', c: 'C', Escape: 'esc' }[e.key] || e.key;
+  if (k === 'esc') { $('#calc').hidden = true; return; }
+  if (/^[\d.%=+]$/.test(k) || OPS[k] || k === '⌫' || k === 'C' || k === '=') { e.preventDefault(); calcKey(k); }
+});
 $('#lockBtn').onclick = () => { localStorage.removeItem('start-pw'); localStorage.removeItem('start-cache'); location.reload(); };
 $('#lockForm').onsubmit = async e => {
   e.preventDefault(); pw = e.target.pw.value.trim(); e.target.reset();

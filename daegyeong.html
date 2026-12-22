@@ -97,6 +97,11 @@ function upd(){
   $('big').textContent='다음 '+hm(r.d)+' → '+hm(r.a);
   $('sub').textContent=(r.d-t)+'분 후 출발 · '+(r.a-r.d)+'분 걸림'+(later.length?' · 그다음 '+later.join(', '):'');
 }
-render();setInterval(upd,30000);
+try{render()}catch(e){
+  // 저장돼 있던 예전 페이지가 새 형식 데이터를 받으면 여기로 온다: 한 번만 새로고침
+  if(!sessionStorage.getItem('dg-reload')){sessionStorage.setItem('dg-reload','1');location.reload();return}
+  $('big').textContent='새로고침해 주세요';$('sub').textContent='시간표를 표시하지 못했어요';return;
+}
+sessionStorage.removeItem('dg-reload');setInterval(upd,30000);
 })();
 </script></body></html>

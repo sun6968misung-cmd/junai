@@ -79,8 +79,15 @@
   .dayPanel h3 { font-size: 14px; margin: 0 0 2px; }
   .tm { color: var(--mut); font-size: 12.5px; white-space: nowrap; min-width: 34px; }
 
-  #memo { width: 100%; min-height: 150px; resize: vertical; line-height: 1.6; border: 0; border-radius: 12px; padding: 12px 14px;
-          background: #fff4bf; box-shadow: inset 0 0 0 1px rgba(160,120,0,.12); }
+  .notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: start; }
+  .note { border-radius: 12px; padding: 10px 10px 4px; box-shadow: 0 3px 10px rgba(60,40,0,.12); display: flex; flex-direction: column; }
+  .note textarea { border: 0; background: transparent; resize: none; min-height: 84px; padding: 0; line-height: 1.5; font-size: 14px; overflow: hidden; outline: none; }
+  .note .bar { display: flex; align-items: center; gap: 4px; opacity: .35; transition: opacity .15s; }
+  .note:hover .bar, .note:focus-within .bar { opacity: 1; }
+  .note .bar .x { margin-left: auto; }
+  .dot { width: 15px; height: 15px; border-radius: 50%; padding: 0; border: 1px solid rgba(0,0,0,.18); }
+  .dot.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  @media (hover: none) { .note .bar { opacity: 1; } }
   .dd { font-weight: 800; color: var(--blue); min-width: 58px; font-size: 17px; } .dd.now { color: var(--red); }
 
   #dock { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10; max-width: calc(100% - 20px);
@@ -148,8 +155,8 @@
     </div>
   </section>
   <section class="w" id="wMemo">
-    <h2>📝 메모</h2>
-    <textarea id="memo" placeholder="자유롭게 적으세요. 입력을 멈추면 저장돼요." aria-label="메모"></textarea>
+    <h2>📝 메모<small id="noteCount"></small><button type="button" class="r" id="noteAdd">+ 쪽지</button></h2>
+    <div class="notes" id="notes"></div>
   </section>
   <section class="w" id="wDday">
     <h2>🚩 D-Day</h2>
@@ -212,6 +219,30 @@ function todoEdit(text, fn) {
   msg(text, () => { data.todos = JSON.parse(before); change(); msg(); });
 }
 
+// 메모 쪽지: 글자 칠 때는 다시 그리지 않음(커서 유지), 추가·삭제·색 바꿀 때만 renderNotes
+const COLORS = { y: '#fff4bf', p: '#ffd9e4', g: '#d9f5cf', b: '#d7e9ff', v: '#e9ddff' };
+function noteEdit(text, fn) {
+  const before = JSON.stringify(data.notes);
+  fn(); change(); renderNotes();
+  if (text) msg(text, () => { data.notes = JSON.parse(before); change(); renderNotes(); msg(); });
+}
+const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+function renderNotes() {
+  if (!data) return;
+  $('#noteCount').textContent = data.notes.length ? ` ${data.notes.length}장` : '';
+  $('#notes').replaceChildren(...data.notes.map(n => {
+    const ta = el('textarea', { value: n.t, placeholder: '메모', ariaLabel: '메모 쪽지', oninput: e => { n.t = e.target.value; grow(e.target); change(); } });
+    const box = el('div', { className: 'note', style: `background:${COLORS[n.c] || COLORS.y}` }, ta,
+      el('div', { className: 'bar' },
+        ...Object.entries(COLORS).map(([k, v]) => el('button', { type: 'button', className: 'dot' + (n.c === k ? ' on' : ''), style: `background:${v}`, ariaLabel: '색 바꾸기',
+          onclick: () => noteEdit('', () => { n.c = k; }) })),
+        delBtn(() => noteEdit('쪽지를 뗐어요.', () => { data.notes = data.notes.filter(x => x !== n); }))));
+    requestAnimationFrame(() => grow(ta));
+    return box;
+  }));
+  if (!data.notes.length) $('#notes').append(el('div', { className: 'empty', textContent: '+ 쪽지로 메모를 붙여 보세요.' }));
+}
+
 function msg(t, undo) {
   $('#msg').replaceChildren(t || '');
   if (undo) $('#msg').append(el('button', { type: 'button', textContent: '되돌리기', onclick: undo }));
@@ -232,7 +263,12 @@ async function api(method, body) {
   return { status: r.status, j: await r.json() };
 }
 
-function setData(j) { data = { bookmarks: [], todos: [], memo: '', events: [], ...j }; cache(); render(); loadWx(); }
+function setData(j) {
+  data = { bookmarks: [], todos: [], notes: [], events: [], ...j };
+  if (data.memo) data.notes.unshift({ t: data.memo, c: 'y' });  // 예전 메모 한 칸을 첫 쪽지로 옮김
+  delete data.memo;
+  cache(); render(); loadWx();
+}
 
 // 날씨: Open-Meteo (무료, 키 없음). 지역은 data.place에 저장돼 기기끼리 같이 바뀜
 const HOME = { n: '대구광역시', lat: 35.871, lon: 128.601 };
@@ -334,7 +370,7 @@ function render() {
   if (!shown.length) $('#todos').append(el('li', { className: 'empty', textContent: '할 일이 없어요.' }));
   $('#clearDone').hidden = !shown.some(t => t.d);
 
-  if (document.activeElement !== $('#memo')) $('#memo').value = data.memo;
+  if (!$('#notes').contains(document.activeElement)) renderNotes();
 
   // 달력
   const y = view.getFullYear(), m = view.getMonth(), today = ymd(now);
@@ -393,7 +429,11 @@ $('#evAdd').onsubmit = e => {
   e.preventDefault(); const f = e.target;
   data.events.push({ d: sel, tm: f.tm.value, t: f.t.value.trim() }); f.reset(); change();
 };
-$('#memo').oninput = e => { data.memo = e.target.value; change(); };
+$('#noteAdd').onclick = () => {
+  if (!data) return;
+  noteEdit('', () => data.notes.push({ t: '', c: data.notes.at(-1)?.c || 'y' }));
+  [...document.querySelectorAll('#notes textarea')].at(-1).focus();
+};
 $('#prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
 $('#thisMonth').onclick = () => { view.setTime(new Date().setDate(1)); sel = ymd(new Date()); render(); };
 function tick() {

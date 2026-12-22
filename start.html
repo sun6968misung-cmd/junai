@@ -228,7 +228,7 @@ let data = JSON.parse(localStorage.getItem('start-cache') || 'null');
 let timer = null, saving = false, dirty = false;
 const view = new Date(); view.setDate(1);
 let sel = ymd(new Date());
-let cat = '', editing = false;  // editing: 즐겨찾기 지우기 모드
+let cat = '', editing = false, editTodo = null;  // editing: 즐겨찾기 지우기 모드, editTodo: 고치는 중인 할 일
 const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const tagStyle = s => `background:hsl(${hue(s)} 80% 91%);color:hsl(${hue(s)} 55% 30%)`;  // 할 일 분류 거르기, '' = 전체
 const REP = { day: '매일', wd: '평일', week: '매주', month: '매월' };
@@ -479,16 +479,34 @@ function render() {
   const left = shown.filter(t => !t.d).length;
   $('#left').textContent = data.todos.length ? ` ${left}개 남음` : '';
   $('#todos').replaceChildren(...shown.map(t => {
+    if (t === editTodo) {
+      const f = el('form', { className: 'add todo-add', style: 'margin:0;flex:1', onsubmit: e => {
+        e.preventDefault(); editTodo = null;
+        todoEdit(`'${f.t.value.trim()}' 고쳤어요.`, () => Object.assign(t, { t: f.t.value.trim(), c: f.c.value.trim(), r: f.r.value,
+          due: f.due.value || (f.r.value ? ymd(new Date()) : '') }));
+      } },
+        el('div', { className: 'opts' }, el('input', { name: 't', value: t.t, required: true, ariaLabel: '할 일' }),
+          el('button', { className: 'dark', textContent: '저장' }),
+          el('button', { type: 'button', textContent: '취소', onclick: () => { editTodo = null; render(); } })),
+        el('div', { className: 'opts' }, el('input', { type: 'date', name: 'due', value: t.due || '', ariaLabel: '마감일' }),
+          el('input', { name: 'c', value: t.c || '', placeholder: '분류', ariaLabel: '분류', autocomplete: 'off' }),
+          el('select', { name: 'r', ariaLabel: '반복' }, ...[['', '반복 안 함'], ...Object.entries(REP)].map(([v, n]) => el('option', { value: v, textContent: n, selected: v === (t.r || '') })))));
+      f.c.setAttribute('list', 'catList');
+      requestAnimationFrame(() => f.t.focus());
+      return el('li', {}, f);
+    }
     const meta = el('div', { className: 'meta' });
     if (t.c && !cat) meta.append(el('span', { className: 'tag', textContent: t.c, style: tagStyle(t.c) }));
     if (t.due) { const [c, txt] = dueLabel(t.due); meta.append(el('span', { className: t.d ? '' : c, textContent: txt })); }
     if (t.r) meta.append(el('span', { textContent: '↻ ' + REP[t.r] }));
     return el('li', { className: t.d ? 'done' : '' },
       el('input', { type: 'checkbox', checked: t.d, ariaLabel: '완료', onchange: e => {
-        if (t.r && e.target.checked) todoEdit(`'${t.t}' 다음 회차: ${label(t.due = nextDue(t.due, t.r))}`, () => {});
+        const nd = t.r && e.target.checked && nextDue(t.due, t.r);  // 반복이면 끝내는 대신 다음 회차로
+        if (nd) todoEdit(`'${t.t}' 다음 회차: ${label(nd)}`, () => { t.due = nd; });
         else todoEdit(e.target.checked ? `'${t.t}' 끝!` : '', () => { t.d = e.target.checked; });
       } }),
       el('div', { className: 't' }, el('div', { className: 'tx', textContent: t.t }), meta.childNodes.length ? meta : ''),
+      el('button', { className: 'x', type: 'button', textContent: '✎', ariaLabel: '고치기', title: '고치기', onclick: () => { editTodo = t; render(); } }),
       delBtn(() => todoEdit(`'${t.t}' 지웠어요.`, () => { data.todos = data.todos.filter(x => x !== t); })));
   }));
   if (!shown.length) $('#todos').append(el('li', { className: 'empty', textContent: '할 일이 없어요.' }));

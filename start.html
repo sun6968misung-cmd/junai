@@ -236,6 +236,25 @@ function nextDue(s, r) {
 console.assert(nextDue('2026-01-31', 'month') === '2026-02-28' && nextDue('2026-12-25', 'wd') === '2026-12-28'
   && nextDue('2026-12-31', 'day') === '2027-01-01' && nextDue('2026-12-22', 'week') === '2026-12-29', 'nextDue');
 
+// 안 끝낸 할 일이 from~to 사이에 걸리는 날짜들 (반복이면 앞으로의 회차까지)
+function dueDays(t, from, to) {
+  if (t.d || !t.due) return [];
+  const out = [], b = new Date(t.due + 'T00:00');
+  for (let i = 0, s = t.due; s <= to && i < 2000; i++) {
+    if (s >= from) out.push(s);
+    if (!t.r) break;
+    if (t.r === 'month') {  // 31일 같은 날은 달마다 원래 날짜 기준으로 맞춤 (1/31 → 2/28 → 3/31)
+      const d = new Date(b.getFullYear(), b.getMonth() + i + 1, 1);
+      d.setDate(Math.min(b.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); s = ymd(d);
+    } else s = nextDue(s, t.r);
+  }
+  return out;
+}
+console.assert(dueDays({ due: '2026-12-22', r: 'month' }, '2027-01-01', '2027-01-31') + '' === '2027-01-22'
+  && dueDays({ due: '2027-01-31', r: 'month' }, '2027-02-01', '2027-03-31') + '' === '2027-02-28,2027-03-31'
+  && dueDays({ due: '2026-12-22' }, '2027-01-01', '2027-01-31').length === 0
+  && dueDays({ due: '2026-12-22', r: 'week', d: true }, '2026-12-01', '2026-12-31').length === 0, 'dueDays');
+
 function dueLabel(s) {
   const n = Math.round((new Date(s + 'T00:00') - new Date(ymd(new Date()) + 'T00:00')) / 864e5);
   if (n < 0) return ['late', '지남 · ' + label(s)];
@@ -474,7 +493,7 @@ function render() {
   const put = (d, x) => (byDay[d] ||= []).push(x);
   Object.entries(holidays(y)).forEach(([d, ns]) => ns.forEach(n => put(d, ['ev hol', n.replace(/^대체공휴일\(.*\)$/, '대체공휴일')])));
   [...data.events].sort((a, b) => (a.tm || '').localeCompare(b.tm || '')).forEach(e => put(e.d, ['ev', (e.tm ? e.tm + ' ' : '') + e.t]));
-  data.todos.filter(t => !t.d && t.due).forEach(t => put(t.due, ['ev td', '☐ ' + t.t]));
+  data.todos.forEach(t => dueDays(t, `${y}-${pad(m + 1)}-01`, `${y}-${pad(m + 1)}-31`).forEach(d => put(d, ['ev td', (d === t.due ? '☐ ' : '↻ ') + t.t])));
   const cells = [...WD].map(w => el('div', { className: 'wd', textContent: w }));
   for (let i = 0; i < view.getDay(); i++) cells.push(el('div', { className: 'day out' }));
   const last = new Date(y, m + 1, 0).getDate();
@@ -495,7 +514,7 @@ function render() {
     delBtn(() => { data.events = data.events.filter(x => x !== e); change(); }));
   $('#selTitle').textContent = label(sel) + (sel === today ? ' · 오늘' : '') + (holName(sel) ? ' · ' + holName(sel) : '');
   const dayEv = data.events.filter(e => e.d === sel).sort(byTime);
-  const dayTodo = data.todos.filter(t => !t.d && t.due === sel);
+  const dayTodo = data.todos.filter(t => dueDays(t, sel, sel).length);
   $('#dayEvents').replaceChildren(...dayEv.map(evItem), ...dayTodo.map(t => el('li', {},
     el('span', { className: 'tm', textContent: '할 일' }), el('span', { className: 't', textContent: t.t }))));
   if (!dayEv.length && !dayTodo.length) $('#dayEvents').append(el('li', { className: 'empty', textContent: '일정이 없어요.' }));

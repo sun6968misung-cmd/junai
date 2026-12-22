@@ -32,7 +32,16 @@
   .w h2 { display: flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 10px; }
   .w h2 small { font-weight: 500; color: var(--mut); font-size: 13px; }
   .w h2 .r { margin-left: auto; }
-  #wClock { grid-area: clock; align-self: stretch; display: flex; align-items: center; gap: 18px; }
+  #wClock { grid-area: clock; align-self: stretch; display: flex; align-items: center; gap: 18px; position: relative; overflow: hidden;
+            background-image: linear-gradient(115deg, var(--tod, transparent), transparent 70%); }
+  #hello { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  #clock small { font-size: 22px; color: var(--mut); font-weight: 600; margin-left: 4px; letter-spacing: 0; }
+  #sum { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  #sum span { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.6); }
+  #sum .hot { background: #ffe1df; color: #b3261e; font-weight: 700; }
+  body.dark #sum span { background: rgba(255,255,255,.1); } body.dark #sum .hot { background: rgba(255,90,80,.2); color: #ffb4ab; }
+  #dayBar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0,0,0,.05); }
+  #dayBar i { display: block; height: 100%; background: linear-gradient(90deg, var(--blue), #7cc4ff); border-radius: 0 4px 4px 0; }
   #wWeather { grid-area: weather; }
   .wxNow { display: flex; align-items: center; gap: 12px; } .wxIcon { font-size: 40px; line-height: 1; }
   .wxT { font-size: 32px; font-weight: 800; line-height: 1.1; } .wxD { font-size: 13px; color: var(--mut); }
@@ -143,7 +152,8 @@
 <div id="msg" hidden role="status"></div>
 <main>
   <section class="w" id="wClock">
-    <div><div id="clock"></div><div id="today"></div></div>
+    <div><div id="hello"></div><div id="clock"></div><div id="today"></div><div id="sum"></div></div>
+    <div id="dayBar"><i></i></div>
     <div class="r"><button id="briefBtn" type="button">☀ 오늘</button><button id="themeBtn" type="button">🎨 꾸미기</button><button id="lockBtn" type="button">잠금</button></div>
   </section>
   <section class="w" id="wWeather">
@@ -338,7 +348,7 @@ function renderBrief() {
   const dd = data.events.filter(e => e.d > today && e.d <= week).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4);
   $('#briefDate').textContent = ' ' + label(today);
   $('#briefBody').replaceChildren(
-    el('div', { className: 'hi', textContent: hr < 5 ? '늦은 밤이에요 🌙' : hr < 12 ? '좋은 아침이에요!' : hr < 18 ? '좋은 오후예요!' : '오늘 하루 수고했어요!' }),
+    el('div', { className: 'hi', textContent: greet(hr) }),
     holName(today) ? el('div', { className: 'late', textContent: '🎌 ' + holName(today) }) : '',
     el('div', { className: 'wxD', textContent: wxSum || '날씨를 불러오는 중…' }),
     ...list('📅 오늘 일정', ev.map(e => row(e.tm || '종일', e.t)), '오늘 일정은 없어요.'),
@@ -445,6 +455,7 @@ function render() {
   applyTheme();
   const now = new Date();
   if (!data) return;
+  tick();
 
   const tool = (sym, name, fn) => el('div', { className: 'ic tool' },
     el('button', { type: 'button', className: 'sq', textContent: sym, ariaLabel: name, onclick: fn }), el('span', { className: 'nm', textContent: name }));
@@ -550,12 +561,23 @@ $('#noteAdd').onclick = () => {
 };
 $('#prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
 $('#thisMonth').onclick = () => { view.setTime(new Date().setDate(1)); sel = ymd(new Date()); render(); };
+// 시계 카드: 인사, 초, 시간대 색(새벽·낮·노을·밤), 오늘 일정·할 일 개수, 하루 지난 만큼 막대
+const greet = h => h < 5 ? '늦은 밤이에요 🌙' : h < 12 ? '좋은 아침이에요 ☀️' : h < 18 ? '좋은 오후예요 🌤️' : '오늘 하루 수고했어요 🌆';
 function tick() {
-  const n = new Date();
-  $('#clock').textContent = `${pad(n.getHours())}:${pad(n.getMinutes())}`;
+  const n = new Date(), h = n.getHours(), today = ymd(n);
+  $('#hello').textContent = greet(h);
+  $('#clock').replaceChildren(`${pad(h)}:${pad(n.getMinutes())}`, el('small', { textContent: pad(n.getSeconds()) }));
   $('#today').textContent = `${n.getFullYear()}년 ${n.getMonth() + 1}월 ${n.getDate()}일 ${WD[n.getDay()]}요일`;
+  $('#wClock').style.setProperty('--tod', h < 5 || h >= 20 ? 'rgba(110,120,210,.35)' : h < 8 ? 'rgba(255,190,140,.45)' : h < 17 ? 'rgba(150,205,255,.4)' : 'rgba(255,150,120,.45)');
+  const p = (h * 60 + n.getMinutes()) / 1440;
+  $('#dayBar i').style.width = p * 100 + '%'; $('#dayBar').title = `오늘 하루 ${Math.round(p * 100)}% 지났어요`;
+  if (!data) return;
+  const ev = data.events.filter(e => e.d === today).length, td = data.todos.filter(t => !t.d && t.due && t.due <= today).length;
+  const late = data.todos.filter(t => !t.d && t.due && t.due < today).length, hol = holName(today);
+  $('#sum').replaceChildren(...[hol && ['hot', '🎌 ' + hol], ['', `📅 오늘 일정 ${ev}`], ['', `☑ 오늘까지 할 일 ${td}`], late && ['hot', `⚠ 지난 할 일 ${late}`]]
+    .filter(Boolean).map(([c, t]) => el('span', { className: c, textContent: t })));
 }
-tick(); setInterval(tick, 10000);
+tick(); setInterval(tick, 1000);
 $('#wxEdit').onclick = () => { const f = $('#wxForm'); f.hidden = !f.hidden; $('#wxResults').replaceChildren(); if (!f.hidden) f.q.focus(); };
 $('#wxForm').onsubmit = async e => {
   e.preventDefault(); const f = e.target;

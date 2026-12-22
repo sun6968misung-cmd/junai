@@ -19,7 +19,7 @@
   button, input, textarea { font: inherit; color: inherit; }
   button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
   button.dark { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 700; }
-  input, textarea { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff; min-width: 0; }
+  input, textarea, select { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff; min-width: 0; }
   #msg { max-width: 1000px; margin: 8px auto 0; padding: 10px 14px; border-radius: 12px; background: #fff4d6; font-size: 14px; }
   main { max-width: 1040px; margin: 0 auto; padding: 12px 20px 40px; display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
   .box { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; min-width: 0; }
@@ -28,7 +28,17 @@
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 15px; }
   li:last-child { border: 0; } li .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  li.done .t { text-decoration: line-through; color: var(--mut); }
+  li.done .tx { text-decoration: line-through; color: var(--mut); }
+  .box h2 small { font-weight: 500; color: var(--mut); font-size: 13px; margin-left: 6px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .chips button { padding: 4px 12px; font-size: 13px; } .chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--mut); margin-top: 2px; }
+  .meta .cat { background: var(--soft); border-radius: 6px; padding: 0 6px; }
+  .meta .late { color: #d0453a; font-weight: 700; } .meta .soon { color: #2f7be0; font-weight: 700; }
+  .todo-add { flex-wrap: wrap; } .todo-add > input { flex: 1 1 100%; }
+  .opts { display: flex; gap: 6px; flex: 1 1 100%; } .opts input, .opts select { flex: 1; min-width: 0; }
+  .foot { display: flex; justify-content: flex-end; margin-top: 8px; } .foot button { font-size: 13px; padding: 4px 12px; }
+  #msg button { margin-left: 8px; padding: 2px 10px; font-size: 13px; }
   .x { border: 0; background: none; color: var(--mut); padding: 2px 6px; font-size: 16px; }
   .empty { color: var(--mut); font-size: 14px; padding: 6px 2px; }
   .bms { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -65,9 +75,20 @@
     <form class="add" id="bmAdd"><input name="t" placeholder="이름" required aria-label="이름"><input name="u" placeholder="주소" required aria-label="주소"><button>추가</button></form>
   </section>
   <section class="box">
-    <h2>할 일</h2>
+    <h2>할 일<small id="left"></small></h2>
+    <div class="chips" id="cats"></div>
     <ul id="todos"></ul>
-    <form class="add" id="todoAdd"><input name="t" placeholder="할 일 추가" required aria-label="할 일"><button>추가</button></form>
+    <div class="foot"><button type="button" id="clearDone">완료 지우기</button></div>
+    <form class="add todo-add" id="todoAdd">
+      <input name="t" placeholder="할 일 추가" required aria-label="할 일">
+      <div class="opts">
+        <input type="date" name="due" aria-label="마감일">
+        <input name="c" list="catList" placeholder="분류" aria-label="분류">
+        <select name="r" aria-label="반복"><option value="">반복 안 함</option><option value="day">매일</option><option value="wd">평일</option><option value="week">매주</option><option value="month">매월</option></select>
+        <button>추가</button>
+      </div>
+    </form>
+    <datalist id="catList"></datalist>
   </section>
   <section class="box">
     <h2>일정</h2>
@@ -106,8 +127,41 @@ let data = JSON.parse(localStorage.getItem('start-cache') || 'null');
 let timer = null, saving = false, dirty = false;
 const view = new Date(); view.setDate(1);
 let sel = ymd(new Date());
+let cat = '';  // 할 일 분류 거르기, '' = 전체
+const REP = { day: '매일', wd: '평일', week: '매주', month: '매월' };
 
-function msg(t) { $('#msg').textContent = t || ''; $('#msg').hidden = !t; }
+// 반복 할 일을 끝내면 다음 회차 날짜로
+function nextDue(s, r) {
+  const d = new Date((s || ymd(new Date())) + 'T00:00');
+  if (r === 'month') {
+    const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  } else do d.setDate(d.getDate() + (r === 'week' ? 7 : 1)); while (r === 'wd' && (d.getDay() === 0 || d.getDay() === 6));
+  return ymd(d);
+}
+console.assert(nextDue('2026-01-31', 'month') === '2026-02-28' && nextDue('2026-12-25', 'wd') === '2026-12-28'
+  && nextDue('2026-12-31', 'day') === '2027-01-01' && nextDue('2026-12-22', 'week') === '2026-12-29', 'nextDue');
+
+function dueLabel(s) {
+  const n = Math.round((new Date(s + 'T00:00') - new Date(ymd(new Date()) + 'T00:00')) / 864e5);
+  if (n < 0) return ['late', '지남 · ' + label(s)];
+  if (n === 0) return ['soon', '오늘'];
+  if (n === 1) return ['soon', '내일'];
+  return ['', label(s)];
+}
+
+// 할 일을 바꾸기 전 모습을 기억해 두고 '되돌리기'로 복구
+function todoEdit(text, fn) {
+  const before = JSON.stringify(data.todos);
+  fn(); change();
+  msg(text, () => { data.todos = JSON.parse(before); change(); msg(); });
+}
+
+function msg(t, undo) {
+  $('#msg').replaceChildren(t || '');
+  if (undo) $('#msg').append(el('button', { type: 'button', textContent: '되돌리기', onclick: undo }));
+  $('#msg').hidden = !t;
+}
 function cache() { localStorage.setItem('start-cache', JSON.stringify(data)); }
 
 function lock(text) {
@@ -157,18 +211,37 @@ function render() {
     delBtn(() => { data.bookmarks = data.bookmarks.filter(x => x !== b); change(); }))));
   if (!data.bookmarks.length) $('#bms').append(el('span', { className: 'empty', textContent: '자주 가는 곳을 추가해 보세요.' }));
 
-  $('#todos').replaceChildren(...data.todos.map(t => el('li', { className: t.d ? 'done' : '' },
-    el('input', { type: 'checkbox', checked: t.d, ariaLabel: '완료', onchange: e => { t.d = e.target.checked; change(); } }),
-    el('span', { className: 't', textContent: t.t }),
-    delBtn(() => { data.todos = data.todos.filter(x => x !== t); change(); }))));
-  if (!data.todos.length) $('#todos').append(el('li', { className: 'empty', textContent: '할 일이 없어요.' }));
+  const cats = [...new Set(data.todos.map(t => t.c).filter(Boolean))];
+  if (cat && !cats.includes(cat)) cat = '';
+  $('#cats').replaceChildren(...(cats.length ? ['', ...cats] : []).map(c =>
+    el('button', { type: 'button', className: c === cat ? 'on' : '', textContent: c || '전체', onclick: () => { cat = c; $('#todoAdd').c.value = c; render(); } })));
+  $('#catList').replaceChildren(...cats.map(c => el('option', { value: c })));
+  const shown = data.todos.filter(t => !cat || t.c === cat)
+    .map((t, i) => [t, i]).sort(([a, i], [b, j]) => a.d - b.d || (a.due || '9').localeCompare(b.due || '9') || i - j).map(([t]) => t);
+  const left = shown.filter(t => !t.d).length;
+  $('#left').textContent = data.todos.length ? ` ${left}개 남음` : '';
+  $('#todos').replaceChildren(...shown.map(t => {
+    const meta = el('div', { className: 'meta' });
+    if (t.c && !cat) meta.append(el('span', { className: 'cat', textContent: t.c }));
+    if (t.due) { const [c, txt] = dueLabel(t.due); meta.append(el('span', { className: t.d ? '' : c, textContent: txt })); }
+    if (t.r) meta.append(el('span', { textContent: '↻ ' + REP[t.r] }));
+    return el('li', { className: t.d ? 'done' : '' },
+      el('input', { type: 'checkbox', checked: t.d, ariaLabel: '완료', onchange: e => {
+        if (t.r && e.target.checked) todoEdit(`'${t.t}' 다음 회차: ${label(t.due = nextDue(t.due, t.r))}`, () => {});
+        else todoEdit(e.target.checked ? `'${t.t}' 끝!` : '', () => { t.d = e.target.checked; });
+      } }),
+      el('div', { className: 't' }, el('div', { className: 'tx', textContent: t.t }), meta.childNodes.length ? meta : ''),
+      delBtn(() => todoEdit(`'${t.t}' 지웠어요.`, () => { data.todos = data.todos.filter(x => x !== t); })));
+  }));
+  if (!shown.length) $('#todos').append(el('li', { className: 'empty', textContent: '할 일이 없어요.' }));
+  $('#clearDone').hidden = !shown.some(t => t.d);
 
   if (document.activeElement !== $('#memo')) $('#memo').value = data.memo;
 
   // 달력
   const y = view.getFullYear(), m = view.getMonth(), today = ymd(now);
   $('#month').textContent = `${y}년 ${m + 1}월`;
-  const days = new Set(data.events.map(e => e.d));
+  const days = new Set([...data.events.map(e => e.d), ...data.todos.filter(t => !t.d && t.due).map(t => t.due)]);
   const cells = [...WD].map(w => el('div', { className: 'wd', textContent: w }));
   for (let i = 0; i < view.getDay(); i++) cells.push(el('div'));
   const last = new Date(y, m + 1, 0).getDate();
@@ -185,8 +258,10 @@ function render() {
     delBtn(() => { data.events = data.events.filter(x => x !== e); change(); }));
   $('#selTitle').textContent = label(sel) + (sel === today ? ' · 오늘' : '');
   const dayEv = data.events.filter(e => e.d === sel).sort(byTime);
-  $('#dayEvents').replaceChildren(...dayEv.map(evItem));
-  if (!dayEv.length) $('#dayEvents').append(el('li', { className: 'empty', textContent: '일정이 없어요.' }));
+  const dayTodo = data.todos.filter(t => !t.d && t.due === sel);
+  $('#dayEvents').replaceChildren(...dayEv.map(evItem), ...dayTodo.map(t => el('li', {},
+    el('span', { className: 'tm', textContent: '할 일' }), el('span', { className: 't', textContent: t.t }))));
+  if (!dayEv.length && !dayTodo.length) $('#dayEvents').append(el('li', { className: 'empty', textContent: '일정이 없어요.' }));
 
   const up = data.events.filter(e => e.d >= today).sort(byTime).slice(0, 5);
   $('#upcoming').replaceChildren(...up.map(e => el('li', {},
@@ -200,7 +275,12 @@ $('#bmAdd').onsubmit = e => {
   try { if (!/^https?:$/.test(new URL(u).protocol)) throw 0; } catch { msg('주소가 올바르지 않아요.'); return; }
   data.bookmarks.push({ t: f.t.value.trim(), u }); f.reset(); change();
 };
-$('#todoAdd').onsubmit = e => { e.preventDefault(); data.todos.push({ t: e.target.t.value.trim(), d: false }); e.target.reset(); change(); };
+$('#todoAdd').onsubmit = e => {
+  e.preventDefault(); const f = e.target, c = f.c.value.trim();
+  data.todos.push({ t: f.t.value.trim(), d: false, due: f.due.value || (f.r.value ? ymd(new Date()) : ''), c, r: f.r.value });
+  f.reset(); f.c.value = cat; change();
+};
+$('#clearDone').onclick = () => todoEdit('완료한 일을 지웠어요.', () => { data.todos = data.todos.filter(t => !t.d || (cat && t.c !== cat)); });
 $('#evAdd').onsubmit = e => {
   e.preventDefault(); const f = e.target;
   data.events.push({ d: sel, tm: f.tm.value, t: f.t.value.trim() }); f.reset(); change();

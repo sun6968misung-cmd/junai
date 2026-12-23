@@ -658,8 +658,9 @@ function render() {
 
 $('#bmAdd').onsubmit = e => {
   e.preventDefault(); const f = e.target;
-  let u = f.u.value.trim(); if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-  try { if (!/^https?:$/.test(new URL(u).protocol)) throw 0; } catch { msg('주소가 올바르지 않아요.'); return; }
+  let u = f.u.value.trim(); if (!/^(https?:\/\/|kakaotalk:)/i.test(u)) u = 'https://' + u;
+  // kakaotalk: PC 카카오톡 앱 열기 (다른 앱 주소는 막음)
+  try { if (!/^(https?|kakaotalk):$/.test(new URL(u).protocol)) throw 0; } catch { msg('주소가 올바르지 않아요.'); return; }
   data.bookmarks.push({ t: f.t.value.trim(), u }); f.reset(); f.hidden = true; change();
 };
 $('#todoAdd').onsubmit = e => {

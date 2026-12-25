@@ -26,7 +26,7 @@
 
   main { max-width: 1280px; margin: 0 auto; padding: 18px; display: grid; gap: 14px; align-items: start;
          grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-         grid-template-areas: "clock weather" "cal todo" "cal routine" "cal memo" "cal dday"; }
+         grid-template-areas: "clock weather" "cal train" "cal todo" "cal routine" "cal memo" "cal dday"; }
   .w { background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,.55);
        border-radius: 18px; padding: 16px 18px; box-shadow: 0 10px 30px rgba(8,28,58,.18); min-width: 0; }
   .w h2 { display: flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 10px; }
@@ -50,6 +50,8 @@
   .wxHours b { display: block; font-size: 17px; font-weight: 400; } .wxHours small { display: block; color: var(--blue); min-height: 1.2em; }
   #wxResults button { width: 100%; text-align: left; border-radius: 10px; margin-top: 4px; }
   #wxResults li { padding: 0; border: 0; }
+  #wTrain { grid-area: train; } #wTrain h2 a { color: var(--blue); font-size: 13px; font-weight: 500; }
+  .dg .t b { font-size: 19px; } .dg .t small { display: block; color: var(--mut); font-size: 12.5px; } .dg .in { color: var(--blue); font-weight: 700; flex: none; }
   #wTodo { grid-area: todo; } #wCal { grid-area: cal; } #wMemo { grid-area: memo; } #wDday { grid-area: dday; } #wRoutine { grid-area: routine; }
   .rtDays { display: flex; gap: 3px; flex: none; }
   .rtDays button { width: 22px; height: 22px; padding: 0; border-radius: 7px; font-size: 10.5px; color: var(--mut); background: rgba(255,255,255,.5); }
@@ -150,7 +152,7 @@
   .sw button.on i { outline: 2px solid var(--blue); outline-offset: 2px; }
 
   @media (max-width: 900px) {
-    main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "clock" "weather" "todo" "routine" "cal" "memo" "dday"; padding: 12px; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "clock" "weather" "train" "todo" "routine" "cal" "memo" "dday"; padding: 12px; }
     .cal .day { min-height: 58px; padding: 3px; } .ev { font-size: 10.5px; padding: 0 3px; }
     #clock { font-size: 36px; }
   }
@@ -170,6 +172,10 @@
     <ul id="wxResults"></ul>
     <div class="wxNow" id="wxNow"></div>
     <div class="wxHours" id="wxHours"></div>
+  </section>
+  <section class="w" id="wTrain">
+    <h2>🚆 대경선<small id="dgDay"></small><a class="r" href="daegyeong.html">시간표 ›</a></h2>
+    <ul class="dg" id="dgList"><li class="empty">불러오는 중…</li></ul>
   </section>
   <section class="w" id="wTodo">
     <h2>☑ 할 일<small id="left"></small><span class="r" style="display:flex;gap:6px"><button type="button" id="clearDone">완료 지우기</button><button type="button" id="trashBtn"></button></span></h2>
@@ -537,7 +543,7 @@ function holidays(y) {
   if ((!h || Date.now() - h.at > 864e5) && !holBusy[y]) {
     holBusy[y] = 1;  // 실패해도 이번에 다시 안 받음 (새로고침하면 다시 시도)
     fetch(`https://holidays.hyunbin.page/${y}.json`).then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => { HOL[y] = { at: Date.now(), days: d }; localStorage.setItem('start-hol', JSON.stringify(HOL)); render(); }).catch(() => {});
+      .then(d => { HOL[y] = { at: Date.now(), days: d }; localStorage.setItem('start-hol', JSON.stringify(HOL)); render(); dgRender(); }).catch(() => {});
   }
   return h ? h.days : {};
 }
@@ -718,6 +724,31 @@ $('#wxForm').onsubmit = async e => {
   if (!rs.length) $('#wxResults').append(el('li', { className: 'empty', textContent: '못 찾았어요. 시·군 이름으로 찾아 보세요 (예: 구미, 수원).' }));
 };
 setInterval(() => loadWx(true), 30 * 60e3);
+// 대경선 다음 열차: 시간표 페이지에서 고른 두 역(dg-fr·dg-to)을 양쪽 방향으로. 새벽 4시 전은 전날 운행으로 본다
+let DG = null;
+const dgHm = m => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+function dgRender() {
+  if (!DG) return;
+  const n = new Date(), h = n.getHours(), t = (h < 4 ? h + 24 : h) * 60 + n.getMinutes();
+  const svc = new Date(n - (h < 4 ? 864e5 : 0)), day = svc.getDay() % 6 === 0 || holName(ymd(svc)) ? '휴일' : '평일';
+  const st = DG['평일_하'].stations, ok = s => st.includes(s);
+  let a = localStorage.getItem('dg-fr'), b = localStorage.getItem('dg-to');
+  if (!ok(a)) a = '서대구'; if (!ok(b) || b === a) b = a === '사곡' ? '서대구' : '사곡';
+  $('#dgDay').textContent = day;
+  $('#dgList').replaceChildren(...[[a, b], [b, a]].map(([f, to]) => {
+    const sh = DG[day + '_' + (st.indexOf(to) > st.indexOf(f) ? '하' : '상')], i = sh.stations.indexOf(f), j = sh.stations.indexOf(to);
+    const nm = m => m < 240 ? m + 1440 : m;
+    const rs = sh.trains.filter(x => x.d[i] != null && x.a[j] != null).map(x => ({ d: nm(x.d[i]), a: nm(x.a[j]) })).filter(r => r.d >= t).sort((x, y) => x.d - y.d);
+    const r = rs[0], later = rs.slice(1, 3).map(x => dgHm(x.d)).join(', ');
+    return el('li', {}, el('div', { className: 't' }, el('small', { textContent: `${f} → ${to}` }),
+        r ? el('b', { textContent: `${dgHm(r.d)} → ${dgHm(r.a)}` }) : el('b', { textContent: '오늘 운행 끝' }),
+        later ? el('small', { textContent: '그다음 ' + later }) : ''),
+      r ? el('span', { className: 'in', textContent: r.d - t ? `${r.d - t}분 후` : '곧 출발' }) : '');
+  }));
+}
+fetch('daegyeong.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { DG = j; dgRender(); })
+  .catch(() => $('#dgList').replaceChildren(el('li', { className: 'empty', textContent: '시간표를 못 불러왔어요' })));
+setInterval(dgRender, 30e3);
 $('#next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
 $('#themeBtn').onclick = () => { if (!data) return; $('#bakPanel').hidden = true; $('#themePanel').hidden = !$('#themePanel').hidden; applyTheme(); };
 $('#briefBtn').onclick = () => { if (data) openBrief(); };

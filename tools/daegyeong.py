@@ -73,8 +73,9 @@ def convert(path):
 if __name__ == '__main__':
     data = convert(sys.argv[1])
     assert set(data) == {'평일_상', '평일_하', '휴일_상', '휴일_하'}, list(data)
+    for k, v in data.items():  # 검사를 다 통과한 뒤에만 파일을 바꿈
+        assert len(v['stations']) == 8, (k, v['stations'])
     with open(sys.argv[2], 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
     for k, v in data.items():
-        assert len(v['stations']) == 8, (k, v['stations'])
         print(k, len(v['trains']), '편', ' → '.join(v['stations']))

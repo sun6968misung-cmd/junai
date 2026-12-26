@@ -775,7 +775,7 @@ $('#lockForm').onsubmit = async e => {
   localStorage.setItem('start-pw', pw); $('#lock').hidden = true; await load();
 };
 // 다른 기기에서 고친 것을 돌아올 때 받아 오기, 못 올린 것은 다시 올리기
-document.addEventListener('visibilitychange', () => { if (!pw || document.hidden) return; dirty ? save() : load(); });
+document.addEventListener('visibilitychange', () => { if (!pw || document.hidden) return; dirty || saving ? save() : load(); });  // 저장 중에 받아 오면 옛 내용이 덮어씀
 addEventListener('online', () => { if (pw && dirty) save(); });
 
 render(); loadWx();

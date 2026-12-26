@@ -47,15 +47,19 @@ td.no{line-height:1.35}
 (async function(){
 var $=function(id){return document.getElementById(id)};
 var D;
-try{D=await (await fetch('daegyeong.json',{cache:'no-cache'})).json();}catch(e){$('big').textContent='시간표를 못 불러왔어요';return;}
 // 새벽 4시 전은 전날 운행으로 본다
+function svcDate(){var d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return d;}
+var sd=svcDate(),p2=function(n){return (n<10?'0':'')+n},sdKey=sd.getFullYear()+'-'+p2(sd.getMonth()+1)+'-'+p2(sd.getDate());
+// 공휴일·대체공휴일: 시작 페이지와 같은 자료, 못 받으면 토·일만 휴일
+var holP=fetch('https://holidays.hyunbin.page/'+sd.getFullYear()+'.json').then(function(r){return r.ok?r.json():{}}).catch(function(){return {}});
+try{D=await (await fetch('daegyeong.json',{cache:'no-cache'})).json();}catch(e){$('big').textContent='시간표를 못 불러왔어요';return;}
 function now(){var d=new Date(),h=d.getHours();return (h<4?h+24:h)*60+d.getMinutes();}
-function svcDay(){var d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return d.getDay();}
+var hol=!!(await holP)[sdKey];
 function norm(m){return m<240?m+1440:m}
 function hm(m){m%=1440;return (m<600?'0':'')+Math.floor(m/60)+':'+(m%60<10?'0':'')+m%60}
 var stations=D['평일_하'].stations; // 구미 → 경산 순
 function ok(s){return stations.indexOf(s)>=0}
-var S={fr:localStorage.getItem('dg-fr'),to:localStorage.getItem('dg-to'),day:(svcDay()%6===0)?'휴일':'평일'};
+var S={fr:localStorage.getItem('dg-fr'),to:localStorage.getItem('dg-to'),day:(sd.getDay()%6===0||hol)?'휴일':'평일'};
 if(!ok(S.fr))S.fr='서대구';
 if(!ok(S.to)||S.to===S.fr)S.to=S.fr==='사곡'?'서대구':'사곡';
 ['fr','to'].forEach(function(k){

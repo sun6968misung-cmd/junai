@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1d4a7c">
+<title>자료실 · junai</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root { --ink: #16202e; --mut: #667085; --line: rgba(22,32,46,.09); --blue: #2f7be0; --soft: #e7f0fd; --red: #d8453b; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+         color: var(--ink); background: linear-gradient(160deg, #143257, #2a64a0 45%, #8dbde3) fixed; }
+  a { color: inherit; text-decoration: none; }
+  button, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 13px; cursor: pointer; font-size: 13.5px; }
+  button.dark { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 700; }
+  input { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font-size: 15px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px; }
+  .w { background: rgba(255,255,255,.85); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-radius: 18px; padding: 16px 18px;
+       box-shadow: 0 10px 30px rgba(8,28,58,.18); }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  header h1 { font-size: 20px; margin: 0 auto 0 0; } header h1 a { color: var(--mut); font-size: 14px; font-weight: 500; margin-right: 6px; }
+  #drop { border: 2px dashed rgba(47,123,224,.35); border-radius: 14px; padding: 18px; text-align: center; color: var(--mut); font-size: 14px; margin-bottom: 14px; }
+  #drop.on { background: var(--soft); border-color: var(--blue); }
+  #drop b { color: var(--blue); cursor: pointer; }
+  #tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  #tabs button.on { background: var(--soft); border-color: var(--blue); color: var(--blue); font-weight: 700; }
+  #list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); list-style: none; margin: 0; padding: 0; }
+  #list li { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .th { height: 120px; display: grid; place-items: center; font-size: 46px; background: var(--soft); cursor: pointer; border: 0; border-radius: 0; padding: 0; width: 100%; }
+  .th img { width: 100%; height: 100%; object-fit: cover; }
+  .nm { padding: 8px 10px 2px; font-size: 13.5px; font-weight: 600; word-break: break-all; }
+  .sub { padding: 0 10px; font-size: 12px; color: var(--mut); }
+  .act { display: flex; gap: 4px; padding: 8px 10px 10px; margin-top: auto; }
+  .act button { padding: 3px 10px; font-size: 12.5px; } .act .del { margin-left: auto; color: var(--red); }
+  #empty { color: var(--mut); text-align: center; padding: 30px 0; font-size: 14px; }
+  #msg { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 28px);
+         padding: 10px 16px; border-radius: 14px; background: #fff6d8; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  #lock { position: fixed; inset: 0; z-index: 30; background: linear-gradient(160deg, #143257, #2a64a0 45%, #8dbde3); display: grid; place-items: center; padding: 20px; }
+  #lock form { background: #fff; border-radius: 18px; padding: 24px; width: 100%; max-width: 360px; display: grid; gap: 10px; }
+  #lock p { margin: 0; color: var(--mut); font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="msg" role="status" hidden></div>
+<main>
+  <div class="w">
+    <header>
+      <h1><a href="./">junai</a>자료실</h1>
+      <button class="dark" id="pick">파일 올리기</button>
+      <button id="lockBtn" title="이 기기에서 비밀번호 지우기">잠그기</button>
+    </header>
+    <input type="file" id="file" multiple hidden accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.xlsx,.xls,.csv">
+    <div id="drop">여기에 파일을 끌어다 놓거나 <b id="pick2">골라서 올리세요</b><br><small>이미지(png·jpg·gif·webp) · PDF · 엑셀(xlsx·xls·csv), 한 파일 20MB까지</small></div>
+    <div id="tabs"></div>
+    <ul id="list"></ul>
+    <p id="empty" hidden>아직 올린 자료가 없어요.</p>
+  </div>
+</main>
+<div id="lock" hidden>
+  <form id="lockForm">
+    <b>자료실</b>
+    <p id="lockMsg">비밀번호를 넣어 주세요. 이 기기에 기억해 둡니다.</p>
+    <input type="password" name="pw" required autocomplete="current-password" aria-label="비밀번호">
+    <button class="dark">열기</button>
+  </form>
+</div>
+<script>
+const API = 'https://junai-start.sun6968misung.workers.dev/files';
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const OK = /\.(png|jpe?g|gif|webp|pdf|xlsx|xls|csv)$/i, MAX = 20 * 1024 * 1024;
+const KIND = t => t.startsWith('image/') ? 'img' : t === 'application/pdf' ? 'pdf' : 'xls';
+const ICON = { pdf: '📄', xls: '📊' }, TAB = { all: '전체', img: '이미지', pdf: 'PDF', xls: '엑셀' };
+const size = n => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + 'KB' : (n / 1024 / 1024).toFixed(1) + 'MB';
+const day = t => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
+
+let pw = localStorage.getItem('files-pw'), items = [], tab = 'all';
+const blobs = {};  // id → blob 주소 (한 번 받은 파일은 다시 안 받음)
+
+let msgT;
+function msg(t) { $('#msg').textContent = t; $('#msg').hidden = false; clearTimeout(msgT); msgT = setTimeout(() => $('#msg').hidden = true, 3500); }
+function lock(text) { if (text) $('#lockMsg').textContent = text; $('#lock').hidden = false; $('#lockForm').pw.focus(); }
+
+async function api(path = '', opt = {}) {
+  const r = await fetch(API + path, { ...opt, headers: { Authorization: 'Bearer ' + pw, ...opt.headers } });
+  if (r.status === 401) { pw = null; localStorage.removeItem('files-pw'); lock('비밀번호가 맞지 않아요.'); throw new Error('auth'); }
+  if (!r.ok) throw new Error(r.status);
+  return r;
+}
+async function blobOf(f) { return blobs[f.id] ||= URL.createObjectURL(await (await api('/' + f.id)).blob()); }
+
+async function load() {
+  try { items = await (await api()).json(); } catch (e) { if (e.message !== 'auth') msg('목록을 못 받았어요. 인터넷 연결을 확인해 주세요.'); return; }
+  items.sort((a, b) => b.at - a.at);
+  render();
+}
+
+function render() {
+  const n = k => items.filter(f => k === 'all' || KIND(f.type) === k).length;
+  $('#tabs').replaceChildren(...Object.keys(TAB).map(k => el('button', { className: k === tab ? 'on' : '', textContent: `${TAB[k]} ${n(k)}`,
+    onclick: () => { tab = k; render(); } })));
+  const shown = items.filter(f => tab === 'all' || KIND(f.type) === tab);
+  $('#empty').hidden = shown.length > 0;
+  $('#list').replaceChildren(...shown.map(f => {
+    const k = KIND(f.type), th = el('button', { className: 'th', title: '열기', onclick: () => open(f), textContent: ICON[k] || '🖼️' });
+    // shortcut: 이미지 미리보기는 원본을 통째로 받음, 사진이 수백 장 넘어가면 올릴 때 작은 그림을 따로 만들어 둘 것
+    if (k === 'img') blobOf(f).then(u => th.replaceChildren(el('img', { src: u, alt: f.name, loading: 'lazy' }))).catch(() => {});
+    return el('li', {}, th, el('div', { className: 'nm', textContent: f.name }), el('div', { className: 'sub', textContent: `${size(f.size)} · ${day(f.at)}` }),
+      el('div', { className: 'act' }, el('button', { textContent: '받기', onclick: () => down(f) }),
+        el('button', { className: 'del', textContent: '지우기', onclick: () => del(f) })));
+  }));
+}
+
+async function open(f) {
+  if (KIND(f.type) === 'xls') return down(f);  // 엑셀은 브라우저가 못 보여 줘서 내려받기
+  const w = window.open('', '_blank');  // 기다린 뒤 열면 팝업 차단에 걸려서 먼저 열어 둠
+  try { const u = await blobOf(f); if (w) w.location.href = u; else location.href = u; }
+  catch (e) { w?.close(); if (e.message !== 'auth') msg('파일을 못 열었어요.'); }
+}
+async function down(f) {
+  try { el('a', { href: await blobOf(f), download: f.name }).click(); }
+  catch (e) { if (e.message !== 'auth') msg('파일을 못 받았어요.'); }
+}
+async function del(f) {
+  if (!confirm(`'${f.name}'을(를) 지울까요? 되살릴 수 없어요.`)) return;
+  try { await api('/' + f.id, { method: 'DELETE' }); } catch (e) { if (e.message !== 'auth') msg('못 지웠어요.'); return; }
+  items = items.filter(x => x !== f); render();
+}
+
+async function upload(list) {
+  const files = [...list], bad = files.filter(f => !OK.test(f.name) || f.size > MAX || !f.size);
+  const good = files.filter(f => !bad.includes(f));
+  if (bad.length) msg(`못 올리는 파일: ${bad.map(f => f.name).join(', ')} (이미지·PDF·엑셀, 20MB까지)`);
+  let done = 0;
+  for (const f of good) {
+    $('#drop').firstChild.textContent = `올리는 중 ${done + 1}/${good.length}: ${f.name} `;
+    try {
+      const r = await api('', { method: 'POST', body: f, headers: { 'X-Name': encodeURIComponent(f.name) } });
+      items.unshift(await r.json()); done++; render();
+    } catch (e) { if (e.message === 'auth') break; msg(`${f.name} 올리기 실패`); }
+  }
+  $('#drop').firstChild.textContent = '여기에 파일을 끌어다 놓거나 ';
+  if (done) msg(`${done}개 올렸어요.`);
+}
+
+$('#pick').onclick = $('#pick2').onclick = () => $('#file').click();
+$('#file').onchange = e => { upload(e.target.files); e.target.value = ''; };
+const drop = $('#drop');
+addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('on'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('on'); });
+addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('on'); if (pw) upload(e.dataTransfer.files); });
+$('#lockBtn').onclick = () => { localStorage.removeItem('files-pw'); location.reload(); };
+$('#lockForm').onsubmit = e => {
+  e.preventDefault(); pw = e.target.pw.value.trim(); e.target.reset();
+  localStorage.setItem('files-pw', pw); $('#lock').hidden = true; load();
+};
+
+if (pw) load(); else lock();
+</script>
+</body>
+</html>
